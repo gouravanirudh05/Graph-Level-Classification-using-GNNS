@@ -4,6 +4,8 @@ Course project (GNN, Semester 7). We compare three graph neural networks on thre
 
 **Team:** Gourav Anirudh (IMT2023005) · SVN Sathvik (IMT2023001) · Arnav Oruganty (IMT2023078)
 
+**Slides:** [gouravanirudh05.github.io/Graph-Level-Classification-using-GNNS](https://gouravanirudh05.github.io/Graph-Level-Classification-using-GNNS/). The source files are [PRESENTATION.html](PRESENTATION.html) and the FRANKENSTEIN guides in [Frankstein/](Frankstein/).
+
 ## Headline results
 
 Test accuracy, mean ± std over 10 seeds:
