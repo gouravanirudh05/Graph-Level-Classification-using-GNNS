@@ -34,7 +34,7 @@ All three models share the same input encoder (node features plus random-walk po
 
 Each block is conv → BatchNorm → ReLU → dropout → residual → feed-forward layer. BatchNorm, dropout, the residual, the FFN and the positional encoding can each be switched off, which we use for the ablations. GraphGPS has two extra switches: no attention (which leaves a GIN⁺ block) and no local branch (which leaves a plain Transformer).
 
-The readout is a hyperparameter with seven options: mean, max, sum, a degree-wise mean (atoms with ≤1, 2 and ≥3 bonds averaged separately), SAGPool, DiffPool and MinCutPool.
+The readout is a hyperparameter: mean, max, sum, SAGPool, DiffPool and MinCutPool on every dataset, plus a degree-wise mean on FRANKENSTEIN (atoms with ≤1, 2 and ≥3 bonds averaged separately).
 
 ## Training and hyperparameter search
 
@@ -47,7 +47,7 @@ The readout is a hyperparameter with seven options: mean, max, sum, a degree-wis
 | width | 32, 64, 128 |
 | layers | 1, 2, 3, 4 |
 | dropout | 0, 0.1, 0.2, 0.5 |
-| readout | mean, max, sum, degree-wise mean, SAGPool, DiffPool, MinCutPool |
+| readout | mean, max, sum, SAGPool, DiffPool, MinCutPool, degree-wise mean (FRANKENSTEIN only) |
 | learning rate | 1e-3, 3e-3, 1e-2 |
 | weight decay | 0, 1e-5, 1e-4 |
 | attention heads (GraphGPS only) | 2, 4 |
