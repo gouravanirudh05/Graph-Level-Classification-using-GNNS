@@ -1,0 +1,911 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Graph-Level Classification with GNNs</title>
+<meta name="description" content="Project presentation: three datasets, three GNNs, pooling, hyperparameter search, tricks, ablations and final results">
+<style>
+:root{
+  --green:#16803C; --green-soft:#E6F2EA; --ink:#17201B; --ink2:#4A5650; --mute:#89938D;
+  --line:#D9E0DB; --panel:#F4F7F5; --bg:#FFFFFF; --frame:#1E2622;
+  --sans:"Segoe UI","Helvetica Neue",Helvetica,Arial,system-ui,sans-serif;
+  --mono:"Cascadia Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  color-scheme:light;
+}
+html,body{height:100%;margin:0;background:var(--frame);overflow:hidden}
+body{font-family:var(--sans);color:var(--ink);-webkit-font-smoothing:antialiased}
+#viewport{position:fixed;inset:0;overflow:hidden}
+#stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;background:var(--bg);transform-origin:center center;overflow:hidden;box-shadow:0 0 40px rgba(0,0,0,.35)}
+.slide{position:absolute;inset:0;padding:44px 84px 76px;display:flex;flex-direction:column;opacity:0;visibility:hidden;
+  transform:translateX(26px);transition:opacity .26s ease,transform .26s ease,visibility 0s linear .26s}
+.slide.active{opacity:1;visibility:visible;transform:none;transition:opacity .26s ease,transform .26s ease}
+.slide.leaving-back{transform:translateX(26px)}
+.slide.leaving-fwd{transform:translateX(-26px)}
+.slide h2.title{margin:0;font-weight:800;font-size:58px;line-height:1.1;letter-spacing:-.5px;color:var(--green);white-space:nowrap;
+  padding-bottom:16px;border-bottom:3px solid var(--green-soft)}
+.slide .body{flex:1;position:relative;min-height:0;margin-top:22px}
+.counter{position:absolute;right:44px;bottom:22px;font:700 30px/1 var(--sans);color:#9AA39D;font-variant-numeric:tabular-nums;z-index:20;pointer-events:none}
+.credit{position:absolute;left:84px;bottom:26px;font-size:19px;color:var(--mute);max-width:1180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sec{position:absolute;right:84px;top:58px;font:700 22px var(--sans);color:var(--mute);letter-spacing:.5px;text-transform:uppercase}
+.slide [data-step]{transition:opacity .25s ease,transform .25s ease}
+.slide [data-step]:not(.on){opacity:0!important;pointer-events:none}
+.slide .rise[data-step]:not(.on){transform:translateY(14px)}
+.say{font-size:34px;line-height:1.3;color:var(--ink);font-weight:500}
+.say em{font-style:normal;color:var(--green);font-weight:700}
+.say-c{text-align:center}
+.abs{position:absolute}
+.fm{font:600 34px var(--sans);color:var(--ink)} .fm i{font-family:Georgia,serif}
+.fm sub,.fm sup{font-size:.62em}
+svg text{font-family:var(--sans)}
+svg .t20{font-size:20px} svg .t22{font-size:22px} svg .t24{font-size:24px} svg .t26{font-size:26px} svg .t28{font-size:28px} svg .t30{font-size:30px} svg .t34{font-size:34px} svg .t40{font-size:40px}
+svg .b{font-weight:700}
+svg .mut{fill:var(--mute)} svg .ink{fill:var(--ink)} svg .ink2{fill:var(--ink2)} svg .grn{fill:var(--green)}
+svg .fade{transition:opacity .25s ease}
+svg .node-c{stroke:#fff;stroke-width:3}
+svg .edge{stroke:#5E6A63;stroke-width:4;stroke-linecap:round}
+svg .num{font-variant-numeric:tabular-nums}
+.ctrl{position:absolute;display:flex;align-items:center;gap:18px;font-size:28px;color:var(--ink2);z-index:5}
+.seg{display:inline-flex;border:2px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+.seg button{font:600 26px var(--sans);padding:9px 22px;border:0;background:#fff;color:var(--ink2);cursor:pointer}
+.seg button+button{border-left:2px solid var(--line)}
+.seg button.sel{background:var(--green);color:#fff}
+button:focus-visible{outline:3px solid #D9822B;outline-offset:2px}
+table.res{border-collapse:collapse;font-size:28px;width:100%}
+table.res th{font-weight:700;color:var(--ink2);text-align:left;padding:12px 16px;border-bottom:3px solid var(--line);font-size:24px}
+table.res td{padding:11px 16px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+table.res td.ds{font-weight:800;vertical-align:middle;border-bottom:3px solid var(--line)}
+table.res tr.best td{background:var(--green-soft)} table.res tr.best td.m{color:var(--green);font-weight:800}
+table.res tr.end td{border-bottom:3px solid var(--line)}
+.cover h1{font-size:96px;font-weight:800;color:var(--green);margin:0;line-height:1.05;letter-spacing:-1px}
+.cover .sub{font-size:40px;color:var(--ink2);margin-top:18px;font-weight:600}
+#chrome{position:absolute;right:200px;bottom:14px;display:flex;gap:8px;z-index:30;opacity:.18;transition:opacity .2s}
+#chrome:hover{opacity:1}
+#chrome button{font:600 22px var(--sans);width:46px;height:46px;border-radius:10px;border:2px solid var(--line);background:#fff;color:var(--ink2);cursor:pointer}
+#bBP{position:absolute;right:430px;bottom:14px;z-index:30;font:700 22px var(--sans);height:46px;padding:0 18px;border-radius:10px;border:2px solid var(--green);background:#fff;color:var(--green);cursor:pointer;opacity:.35}
+#bBP:hover{opacity:1}
+#progress{position:absolute;left:0;bottom:0;height:5px;background:var(--green);z-index:25;transition:width .25s ease}
+#help{position:absolute;inset:0;background:rgba(15,25,20,.72);z-index:50;display:flex;align-items:center;justify-content:center}
+#help[hidden]{display:none!important}
+#help .card{background:#fff;border-radius:18px;padding:48px 64px;font-size:30px;line-height:1.7;min-width:900px}
+#help h3{margin:0 0 16px;color:var(--green);font-size:44px}
+#help kbd{font:700 26px var(--mono);background:var(--panel);border:2px solid var(--line);border-radius:8px;padding:2px 12px;margin-right:14px}
+.bpc{cursor:pointer;outline:none} .bpc .ring{opacity:0;transition:opacity .15s} .bpc:hover .ring,.bpc:focus-visible .ring{opacity:1}
+#mnav{display:none}
+body.touch #chrome, body.touch #bBP{display:none}
+body.touch #mnav{display:flex;position:fixed;left:0;right:0;bottom:0;height:72px;gap:10px;padding:8px;background:#1E2622;box-sizing:border-box;z-index:60}
+#mnav button{flex:1;font:700 30px var(--sans);border:0;border-radius:12px;background:#2B3530;color:#E8EFEA}
+#mnav #mNext{background:#16803C;color:#fff}
+@media (prefers-reduced-motion: reduce){ .slide,.slide [data-step]{transition:none!important} }
+</style>
+</head><body>
+<div id="viewport"><div id="stage">
+
+<section class="slide cover" id="cover" data-steps="2">
+  <h2 class="title">Graph-Level Classification with GNNs</h2>
+  <div class="body">
+    <div class="abs sub" style="left:0;top:20px;margin:0">Three datasets · three models · tuned, ablated and compared</div>
+    <svg class="abs" style="left:0;top:110px" width="1752" height="600" viewBox="0 0 1752 600"></svg>
+    <div class="abs" style="left:0;bottom:0;font-size:30px;color:#4A5650">Gourav Anirudh (IMT2023005) · SVN Sathvik (IMT2023001) · Arnav Oruganty (IMT2023078)</div>
+  </div>
+</section>
+
+<section class="slide bigpic" id="bp0" data-done="0"><h2 class="title">The Big Picture</h2><div class="body"></div></section>
+
+<section class="slide" id="d-overview" data-steps="3">
+  <h2 class="title">Three Datasets, Three Kinds of Graphs</h2><div class="sec">Part 1 · Shared pipeline</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">All three are binary graph classification: one label per graph · loaded through PyTorch Geometric</div>
+</section>
+
+<section class="slide" id="m-mp" data-steps="3">
+  <h2 class="title">Three Models, Three Ways to Aggregate</h2><div class="sec">Part 1 · Shared pipeline</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">Click a node to make it the receiver · GCN: Kipf &amp; Welling 2017 · GIN: Xu et al. 2019 · GraphGPS: Rampášek et al. 2022</div>
+</section>
+
+<section class="slide" id="m-gps" data-steps="3">
+  <h2 class="title">Inside a GraphGPS Layer</h2><div class="sec">Part 1 · Shared pipeline</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">Our own layer (not PyG GPSConv) so that every part, including the two branches, has an on/off switch</div>
+</section>
+
+<section class="slide" id="m-block" data-steps="5">
+  <h2 class="title">The ⁺ Recipe Shared by All Three</h2><div class="sec">Part 1 · Shared pipeline</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">Luo, Shi &amp; Wu, “Can Classic GNNs Be Strong Baselines for Graph-level Tasks?”, ICML 2025 · every trick has a switch: norm, dropout, res, ffn, pe</div>
+</section>
+
+<section class="slide" id="t-tricks" data-steps="5">
+  <h2 class="title">Five Tricks, Each with a Switch</h2><div class="sec">Part 1 · Shared pipeline</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+</section>
+
+<section class="slide" id="p-flat" data-steps="3">
+  <h2 class="title">Flat Readouts: Sum, Mean, Max</h2><div class="sec">Part 1 · Shared pipeline</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+</section>
+
+<section class="slide" id="p-hier" data-steps="3">
+  <h2 class="title">Hierarchical Pooling: Select or Merge</h2><div class="sec">Part 1 · Shared pipeline</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">SAGPool: Lee et al. 2019 · DiffPool: Ying et al. 2018 · MinCutPool: Bianchi et al. 2020 · our SAGPool ranks on the raw score so it stays permutation-invariant</div>
+</section>
+
+<section class="slide" id="h-space" data-steps="3">
+  <h2 class="title">The Hyperparameter Search Space</h2><div class="sec">Part 1 · Shared pipeline</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">Random search (Bergstra &amp; Bengio, 2012) · the five tricks stay switched on during the search, as in Luo et al.</div>
+</section>
+
+<section class="slide" id="h-protocol" data-steps="3">
+  <h2 class="title">Training and Evaluation Protocol</h2><div class="sec">Part 1 · Shared pipeline</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">Same protocol in all nine notebooks · each ran end-to-end on a Kaggle T4 GPU</div>
+</section>
+
+<section class="slide bigpic" id="bp1" data-done="1"><h2 class="title">The Big Picture</h2><div class="body"></div></section>
+
+<section class="slide" id="d-frank" data-steps="3">
+  <h2 class="title">FRANKENSTEIN: Molecules with Image Atoms</h2><div class="sec">Part 2 · FRANKENSTEIN</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">TUDataset FRANKENSTEIN · each atom symbol replaced by an MNIST digit image (780 of 784 pixels stored) · standard PyG split</div>
+</section>
+
+<section class="slide" id="F-read">
+  <h2 class="title">FRANKENSTEIN: Readout Choice</h2><div class="sec">Part 2 · FRANKENSTEIN</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">From the random search: per readout, the best mean validation accuracy (3 seeds) of the configurations that used it · ringed = picked</div>
+</section>
+
+<section class="slide" id="F-search">
+  <h2 class="title">FRANKENSTEIN: Hyperparameter Search</h2><div class="sec">Part 2 · FRANKENSTEIN</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">Random search: 30 configurations × 3 seeds per model, ranked by mean validation accuracy</div>
+</section>
+
+<section class="slide" id="F-abl">
+  <h2 class="title">FRANKENSTEIN: Ablation of the Tricks</h2><div class="sec">Part 2 · FRANKENSTEIN</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">Tuned configuration with one switch off, retrained on 5 seeds · own scale per panel · "all tricks off" keeps width, depth, readout</div>
+</section>
+
+<section class="slide" id="F-input">
+  <h2 class="title">FRANKENSTEIN: What Does the Model Use?</h2><div class="sec">Part 2 · FRANKENSTEIN</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">Input ablation on the tuned models, 5 seeds</div>
+</section>
+
+<section class="slide" id="F-res">
+  <h2 class="title">FRANKENSTEIN: Final Results</h2><div class="sec">Part 2 · FRANKENSTEIN</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">Plain = same model, 2 layers, no tricks, fixed reference settings · tuned = best search configuration · both 10 seeds</div>
+</section>
+
+<section class="slide" id="F-cm">
+  <h2 class="title">FRANKENSTEIN: Confusion Matrices &amp; ROC</h2><div class="sec">Part 2 · FRANKENSTEIN</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">Test set, the 10 final seeds · matrix cells = % of the true class (n = mean count) · ROC = mean curve, band = ±1 std</div>
+</section>
+
+<section class="slide bigpic" id="bp2" data-done="2"><h2 class="title">The Big Picture</h2><div class="body"></div></section>
+
+<section class="slide" id="d-prot" data-steps="3">
+  <h2 class="title">PROTEINS: Secondary-Structure Graphs</h2><div class="sec">Part 3 · PROTEINS</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">TUDataset PROTEINS · label 0 = enzyme, label 1 = non-enzyme · standard PyG split</div>
+</section>
+
+<section class="slide" id="P-read">
+  <h2 class="title">PROTEINS: Readout Choice</h2><div class="sec">Part 3 · PROTEINS</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">From the random search: per readout, the best mean validation accuracy (3 seeds) of the configurations that used it · ringed = picked</div>
+</section>
+
+<section class="slide" id="P-search">
+  <h2 class="title">PROTEINS: Hyperparameter Search</h2><div class="sec">Part 3 · PROTEINS</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">Random search: 30 configurations × 3 seeds per model, ranked by mean validation accuracy</div>
+</section>
+
+<section class="slide" id="P-abl">
+  <h2 class="title">PROTEINS: Ablation of the Tricks</h2><div class="sec">Part 3 · PROTEINS</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">Tuned configuration with one switch off, retrained on 5 seeds · own scale per panel · "all tricks off" keeps width, depth, readout</div>
+</section>
+
+<section class="slide" id="P-input">
+  <h2 class="title">PROTEINS: What Does the Model Use?</h2><div class="sec">Part 3 · PROTEINS</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">Input ablation on the tuned models, 5 seeds</div>
+</section>
+
+<section class="slide" id="P-res">
+  <h2 class="title">PROTEINS: Final Results</h2><div class="sec">Part 3 · PROTEINS</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">Plain = same model, 2 layers, no tricks, fixed reference settings · tuned = best search configuration · both 10 seeds</div>
+</section>
+
+<section class="slide" id="P-cm">
+  <h2 class="title">PROTEINS: Confusion Matrices &amp; ROC</h2><div class="sec">Part 3 · PROTEINS</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">Test set, the 10 final seeds · matrix cells = % of the true class (n = mean count) · ROC = mean curve, band = ±1 std</div>
+</section>
+
+<section class="slide bigpic" id="bp3" data-done="3"><h2 class="title">The Big Picture</h2><div class="body"></div></section>
+
+<section class="slide" id="d-upfd" data-steps="3">
+  <h2 class="title">UPFD Gossipcop: News Cascades</h2><div class="sec">Part 4 · UPFD</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">Directed cascade trees are made undirected before computing positional encodings · standard PyG split</div>
+</section>
+
+<section class="slide" id="U-read">
+  <h2 class="title">UPFD: Readout Choice</h2><div class="sec">Part 4 · UPFD</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">From the random search: per readout, the best mean validation accuracy (3 seeds) of the configurations that used it · ringed = picked</div>
+</section>
+
+<section class="slide" id="U-search">
+  <h2 class="title">UPFD: Hyperparameter Search</h2><div class="sec">Part 4 · UPFD</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">Random search: 30 configurations × 3 seeds per model, ranked by mean validation accuracy</div>
+</section>
+
+<section class="slide" id="U-abl">
+  <h2 class="title">UPFD: Ablation of the Tricks</h2><div class="sec">Part 4 · UPFD</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">Tuned configuration with one switch off, retrained on 5 seeds · own scale per panel · "all tricks off" keeps width, depth, readout</div>
+</section>
+
+<section class="slide" id="U-input">
+  <h2 class="title">UPFD: What Does the Model Use?</h2><div class="sec">Part 4 · UPFD</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">Input ablation on the tuned models, 5 seeds</div>
+</section>
+
+<section class="slide" id="U-res">
+  <h2 class="title">UPFD: Final Results</h2><div class="sec">Part 4 · UPFD</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">Plain = same model, 2 layers, no tricks, fixed reference settings · tuned = best search configuration · both 10 seeds</div>
+</section>
+
+<section class="slide" id="U-cm">
+  <h2 class="title">UPFD: Confusion Matrices &amp; ROC</h2><div class="sec">Part 4 · UPFD</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">Test set, the 10 final seeds · matrix cells = % of the true class (n = mean count) · ROC = mean curve, band = ±1 std</div>
+</section>
+
+<section class="slide bigpic" id="bp4" data-done="4"><h2 class="title">The Big Picture</h2><div class="body"></div></section>
+
+<section class="slide" id="r-chart" data-steps="3">
+  <h2 class="title">Final Test Accuracy, Side by Side</h2><div class="sec">Part 5 · Comparison</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">Mean ± std over 10 fresh seeds (100–109) · note each panel has its own scale</div>
+</section>
+
+<section class="slide" id="t-heat" data-steps="2">
+  <h2 class="title">Which Tricks Matter Where?</h2><div class="sec">Part 5 · Comparison</div>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+  <div class="credit">Change in test accuracy (points) when the trick is removed · red = removing it hurts · PROTEINS: one test graph = 0.9 points</div>
+</section>
+
+<section class="slide" id="r-table" data-steps="1">
+  <h2 class="title">All Three Datasets: Final Results</h2><div class="sec">Part 5 · Comparison</div>
+  <div class="body"></div>
+  <div class="credit">Mean ± std over 10 seeds · macro-F1 · runtime = whole notebook on a Kaggle T4, including search and all analyses</div>
+</section>
+
+<section class="slide" id="end" data-steps="0">
+  <h2 class="title">Thank You · Questions?</h2>
+  <div class="body"><svg class="abs" style="inset:0" viewBox="0 0 1752 848"></svg></div>
+</section>
+
+<div id="counter" class="counter"></div>
+<div id="progress"></div>
+<div id="chrome"><button id="bPrev" title="Previous (←)">‹</button><button id="bNext" title="Next (→ / Space)">›</button><button id="bFS" title="Fullscreen (F)">⛶</button><button id="bHelp" title="Keys (?)">?</button></div>
+<button id="bBP" title="Back to the Big Picture (B)">Big Picture (B)</button>
+<div id="help" hidden><div class="card"><h3>Keys</h3>
+<div><kbd>→</kbd><kbd>Space</kbd> next step / slide</div><div><kbd>←</kbd> previous step / slide</div>
+<div><kbd>Shift</kbd>+<kbd>→</kbd> / <kbd>←</kbd> jump a whole slide</div><div><kbd>Home</kbd><kbd>End</kbd> first / last slide</div>
+<div><kbd>B</kbd> back to the Big Picture &nbsp; <kbd>F</kbd> fullscreen &nbsp; <kbd>?</kbd> this help &nbsp; <kbd>Esc</kbd> close</div></div></div>
+</div></div>
+<div id="mnav"><button id="mPrev" aria-label="Previous">‹</button><button id="mBP">Big Picture</button><button id="mNext" aria-label="Next">›</button></div>
+
+<script>
+/* ===================== helpers ===================== */
+const SVGNS='http://www.w3.org/2000/svg';
+const C={green:'#16803C',blue:'#2563A8',orange:'#D9822B',purple:'#7A4FB5',teal:'#1F8A8A',red:'#C2413B',pink:'#C2417F',gold:'#C9A227',
+  ink:'#17201B',ink2:'#4A5650',faint:'#E3E8E4',panel:'#F4F7F5',line:'#D9E0DB',mute:'#89938D',lgreen:'#E6F2EA',grey:'#9AA39D'};
+const PAL=[C.blue,C.orange,C.purple,C.teal,C.red,C.gold,C.pink,'#5B7F2B'];
+function S(tag,a,p){ const e=document.createElementNS(SVGNS,tag); if(a) for(const k in a){ if(k==='text') e.textContent=a[k]; else e.setAttribute(k,a[k]); } if(p) p.appendChild(e); return e; }
+function E(tag,a,p){ const e=document.createElement(tag); if(a) for(const k in a){ if(k==='text') e.textContent=a[k]; else if(k==='html') e.innerHTML=a[k]; else if(k==='style') e.style.cssText=a[k]; else if(k==='class') e.className=a[k]; else e.setAttribute(k,a[k]); } if(p) p.appendChild(e); return e; }
+function fo(p,x,y,w,h,html,cls,align){ const f=S('foreignObject',{x,y,width:w,height:h},p); const d=document.createElement('div'); d.style.cssText=`width:100%;height:100%;display:flex;align-items:center;justify-content:${align||'center'};`; if(cls) d.className=cls; d.innerHTML=html; f.appendChild(d); return f; }
+const fmt=(x,d=2)=>{ const v=Number(x).toFixed(d); return /^-0(\.0+)?$/.test(v)?v.slice(1):v; };
+const pts=x=>(x>0?'+':x<0?'−':'')+Math.abs(x*100).toFixed(1);
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const lerp=(a,b,t)=>a+(b-a)*t;
+function tween(ms,fn,done){ const t0=performance.now(); const f=t=>{ let k=clamp((t-t0)/ms,0,1); k=k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2; fn(k); if(k<1) requestAnimationFrame(f); else if(done) done(); }; requestAnimationFrame(f); }
+function mix(c1,c2,t){ const p=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)); const a=p(c1),b=p(c2); return '#'+a.map((v,i)=>Math.round(lerp(v,b[i],t)).toString(16).padStart(2,'0')).join(''); }
+function seeded(seed){ let s=seed>>>0; return ()=>{ s=(s*1664525+1013904223)>>>0; return s/4294967296; }; }
+function vis(el,on){ if(!el) return; el.style.opacity=on?1:0; el.style.pointerEvents=on?'':'none'; }
+function tip(el,t){ S('title',{text:t},el); return el; }
+function arrowR(g,x1,x2,y,col=C.ink,w=5){ S('line',{x1,x2:x2-14,y1:y,y2:y,stroke:col,'stroke-width':w},g); S('path',{d:`M${x2-18} ${y-13} L${x2+4} ${y} L${x2-18} ${y+13}Z`,fill:col},g); }
+function arrowU(g,x,y1,y2,col=C.ink,w=4){ S('line',{x1:x,x2:x,y1,y2:y2+14,stroke:col,'stroke-width':w},g); S('path',{d:`M${x-11} ${y2+18} L${x} ${y2} L${x+11} ${y2+18}Z`,fill:col},g); }
+function box(g,x,y,w,h,t,fill,stroke,fs){ S('rect',{x,y,width:w,height:h,rx:14,fill,stroke:stroke||'#3A4540','stroke-width':3},g); S('text',{x:x+w/2,y:y+h/2+(fs||28)*.36,'text-anchor':'middle',class:'b ink','font-size':fs||28,text:t},g); }
+function seg(parent,items,sel,onSel){ const d=E('div',{class:'seg'},parent); const bs=items.map((it,i)=>{ const b=E('button',{html:it},d); b.onclick=()=>{ set(i); onSel(i); }; return b; }); function set(i){ bs.forEach((b,j)=>b.classList.toggle('sel',i===j)); } set(sel); return {el:d,set}; }
+function vecGlyph(g,x,y,vals,o={}){ const w=o.w||22,h=o.h||22,col=o.color||C.blue,gg=S('g',{transform:`translate(${x},${y})`},g);
+  vals.forEach((v,i)=>S('rect',{x:0,y:i*h,width:w,height:h-2,rx:3,fill:mix('#FFFFFF',col,clamp(.15+.85*v,0,1))},gg)); return gg; }
+function axesX(g,o){ const {x,y,w,h,xd}=o; const sx=v=>x+(v-xd[0])/(xd[1]-xd[0])*w;
+  (o.ticks||[]).forEach(t=>{ S('line',{x1:sx(t),x2:sx(t),y1:y,y2:y+h,stroke:C.faint,'stroke-width':2},g); S('text',{x:sx(t),y:y+h+32,'text-anchor':'middle',class:'t22 mut num',text:o.fmt?o.fmt(t):t},g); });
+  S('line',{x1:x,x2:x+w,y1:y+h,y2:y+h,stroke:C.ink2,'stroke-width':2.5},g);
+  if(o.label) S('text',{x:x+w/2,y:y+h+66,'text-anchor':'middle',class:'t24 ink2',text:o.label},g); return sx; }
+function ticks(lo,hi,n){ const st=[.005,.01,.02,.025,.05,.1,.2]; let s=st.find(v=>(hi-lo)/v<=n)||.2; const out=[]; for(let t=Math.ceil(lo/s-1e-9)*s;t<=hi+1e-9;t+=s) out.push(+t.toFixed(4)); return out; }
+/* ---------- matplotlib-style plotting helpers ---------- */
+const MPL={ink:'#000000',grid:'#E6E6E6',spine:'#262626'};
+const MSHAPE={gcn:'o',gin:'s',gps:'^'};
+function mkr(g,shape,x,y,r,a){ let e;
+  if(shape==='s') e=S('rect',{x:x-r*.86,y:y-r*.86,width:r*1.72,height:r*1.72},g);
+  else if(shape==='^') e=S('path',{d:`M${x} ${y-r*1.2} L${x+r*1.1} ${y+r*.75} L${x-r*1.1} ${y+r*.75}Z`},g);
+  else e=S('circle',{cx:x,cy:y,r},g);
+  e.setAttribute('fill',a.fill==null?'none':a.fill); e.setAttribute('stroke',a.stroke==null?'none':a.stroke); e.setAttribute('stroke-width',a.sw||0);
+  if(a.opacity!=null) e.setAttribute('opacity',a.opacity); return e; }
+const mm=(g,m,x,y,r,a)=>mkr(g,MSHAPE[m],x,y,r,Object.assign({fill:MC[m],stroke:'#fff',sw:1.5},a||{}));
+function mplAx(g,o){ const {x,y,w,h}=o; const grid=o.grid||'';
+  const sx=o.xd?v=>x+(v-o.xd[0])/(o.xd[1]-o.xd[0])*w:null, sy=o.yd?v=>y+h-(v-o.yd[0])/(o.yd[1]-o.yd[0])*h:null;
+  S('rect',{x,y,width:w,height:h,fill:'#fff'},g);
+  if(sx)(o.xt||[]).forEach(t=>{ const X=sx(t); if(grid.includes('x')) S('line',{x1:X,x2:X,y1:y,y2:y+h,stroke:MPL.grid,'stroke-width':1.5},g);
+    S('line',{x1:X,x2:X,y1:y+h,y2:y+h+9,stroke:MPL.spine,'stroke-width':1.8},g); S('text',{x:X,y:y+h+36,'text-anchor':'middle',class:'t22 num',fill:MPL.ink,text:o.xfmt?o.xfmt(t):t},g); });
+  if(sy)(o.yt||[]).forEach(t=>{ const Y=sy(t); if(grid.includes('y')) S('line',{x1:x,x2:x+w,y1:Y,y2:Y,stroke:MPL.grid,'stroke-width':1.5},g);
+    S('line',{x1:x-9,x2:x,y1:Y,y2:Y,stroke:MPL.spine,'stroke-width':1.8},g); S('text',{x:x-15,y:Y+8,'text-anchor':'end',class:'t22 num',fill:MPL.ink,text:o.yfmt?o.yfmt(t):t},g); });
+  (o.ycat||[]).forEach(([Y,lab,fill,cls])=>{ S('line',{x1:x-9,x2:x,y1:Y,y2:Y,stroke:MPL.spine,'stroke-width':1.8},g); if(lab) S('text',{x:x-15,y:Y+9,'text-anchor':'end',class:cls||'t24',fill:fill||MPL.ink,text:lab},g); });
+  (o.xcat||[]).forEach(([X,lab,fill,cls])=>{ S('line',{x1:X,x2:X,y1:y+h,y2:y+h+9,stroke:MPL.spine,'stroke-width':1.8},g); if(lab) S('text',{x:X,y:y+h+38,'text-anchor':'middle',class:cls||'t24',fill:fill||MPL.ink,text:lab},g); });
+  if(o.xlabel) S('text',{x:x+w/2,y:y+h+(o.xlo||72),'text-anchor':'middle',class:'t24',fill:MPL.ink,text:o.xlabel},g);
+  if(o.ylabel) S('text',{x:0,y:0,transform:`translate(${x-(o.ylo||72)},${y+h/2}) rotate(-90)`,'text-anchor':'middle',class:'t24',fill:MPL.ink,text:o.ylabel},g);
+  if(o.title) S('text',{x:x+w/2,y:y-(o.tlo||16),'text-anchor':'middle',class:o.tcls||'t28 b',fill:o.tcol||MPL.ink,text:o.title},g);
+  const frame=S('rect',{x,y,width:w,height:h,fill:'none',stroke:MPL.spine,'stroke-width':2},g);
+  return {sx,sy,top(){ g.appendChild(frame); }}; }
+function mplLegend(g,x,y,items,o={}){ const gg=S('g',{},g); const ncol=o.ncol||items.length, cw=o.cw||200, rh=40, rows=Math.ceil(items.length/ncol);
+  const W=o.w||ncol*cw+20, Hh=rows*rh+14; S('rect',{x,y,width:W,height:Hh,rx:5,fill:'#fff','fill-opacity':.92,stroke:'#C8C8C8','stroke-width':1.5},gg);
+  items.forEach(([lab,draw],i)=>{ const cx=x+12+(i%ncol)*cw, cy=y+7+rh/2+Math.floor(i/ncol)*rh; draw(gg,cx+18,cy); S('text',{x:cx+44,y:cy+8,class:'t22',fill:MPL.ink,text:lab},gg); });
+  return gg; }
+const legM=m=>[MN[m],(g,x,y)=>mm(g,m,x,y,10)];
+const niceDom=(vals,pad,n)=>{ const lo=Math.min(...vals)-pad, hi=Math.max(...vals)+pad, tk=ticks(lo,hi,n); const st=tk.length>1?tk[1]-tk[0]:.01; return {lo,hi,tk,dec:st<.0099?3:2}; };
+const BLUES=['#f7fbff','#deebf7','#c6dbef','#9ecae1','#6baed6','#4292c6','#2171b5','#08519c','#08306b'];
+function blues(t){ const p=clamp(t,0,1)*(BLUES.length-1), i=Math.min(Math.floor(p),BLUES.length-2); return mix(BLUES[i],BLUES[i+1],p-i); }
+const svgOf=s=>s.querySelector('svg');
+
+/* ===================== data (from the nine *_results.json files) ===================== */
+const MK=['gcn','gin','gps'];
+const MN={gcn:'GCN⁺',gin:'GIN⁺',gps:'GraphGPS'};
+const MC={gcn:'#FF7F0E',gin:'#1F77B4',gps:'#D62728'};  // matplotlib tab10
+const DK=['F','P','U'];
+const D={
+ U:{name:'UPFD Gossipcop',short:'UPFD',col:'#8C564B',graphs:5464,nodes:58,edges:56.5,feat:310,task:'fake or real news?',split:[1092,546,3826],
+   base:[['majority class',.501],['cascade size only',.752],['news-node features only',.937]],role:'news',third:'news node only'},
+ P:{name:'PROTEINS',short:'PROTEINS',col:C.teal,graphs:1113,nodes:39,edges:73,feat:4,task:'enzyme or not?',split:[890,111,112],
+   base:[['majority class',.598],['protein size only',.741],['bag of nodes',.759]],role:'type',third:'SSE type only'},
+ F:{name:'FRANKENSTEIN',short:'FRANKENSTEIN',col:C.purple,graphs:4337,nodes:16.9,edges:17.9,feat:780,task:'mutagenic or not?',split:[3469,434,434],
+   base:[['majority class',.553],['molecule size only',.576],['bag of atoms',.548]],role:'degree',third:'shuffled atoms'} };
+// tuned: [acc, std, macroF1, AUC]; plain: [acc, std]
+const R={
+ U:{gcn:{t:[.9704,.0022,.9704,.9904],p:[.6151,.1410],par:400051,min:84,cfg:[128,4,.2,'sag','1e-3','0',''],val:.9750},
+    gin:{t:[.9717,.0030,.9717,.9929],p:[.9301,.0660],par:12755,min:75,cfg:[32,1,.1,'max','1e-2','0',''],val:.9719},
+    gps:{t:[.9709,.0054,.9709,.9851],p:[.8268,.0847],par:187574,min:170,cfg:[64,4,0,'sum','1e-2','1e-5',4],val:.9762}},
+ P:{gcn:{t:[.7562,.0223,.7344,.8342],p:[.7643,.0169],par:349410,min:46,cfg:[128,4,0,'sum','1e-2','1e-5',''],val:.8198},
+    gin:{t:[.7607,.0252,.7441,.8020],p:[.7321,.0282],par:55396,min:42,cfg:[64,2,.2,'mean','1e-2','0',''],val:.8288},
+    gps:{t:[.7777,.0160,.7647,.8384],p:[.7696,.0222],par:33861,min:101,cfg:[32,3,.2,'mean','1e-2','1e-5',2],val:.8168}},
+ F:{gcn:{t:[.7297,.0170,.7224,.7871],p:[.5530,0],par:386146,min:148,cfg:[128,3,.2,'degree','1e-3','0',''],val:.7519},
+    gin:{t:[.7196,.0197,.7125,.7924],p:[.6525,.0216],par:436453,min:171,cfg:[128,3,.2,'degree','1e-3','0',''],val:.7558},
+    gps:{t:[.7332,.0153,.7286,.7991],p:[.5537,.0095],par:48325,min:325,cfg:[32,3,0,'degree','1e-2','1e-4',4],val:.7573}} };
+// ablation test accuracy, 5 seeds: full, norm, drop, res, ffn, pe, attn, local, off (null = not run / not applicable)
+const ABL={
+ U:{gcn:[.9703,.9690,.9620,.9644,.9602,.9733,null,null,.7796], gin:[.9704,.9757,.9730,.9726,.9717,.9745,null,null,.9650], gps:[.9693,.5507,null,.9639,.9792,.9720,.9617,.9704,.7633]},
+ P:{gcn:[.7607,.7625,null,.7536,.7750,.7339,null,null,.7750], gin:[.7607,.7839,.7321,.7518,.7768,.7518,null,null,.7554], gps:[.7875,.7750,.7625,.7679,.7929,.7875,.7536,.7500,.7500]},
+ F:{gcn:[.7323,.7336,.7258,.7069,.7092,.6719,null,null,.6465], gin:[.7166,.7290,.7189,.6963,.7065,.6857,null,null,.6659], gps:[.7410,.6567,null,.7171,.7180,.7065,.7346,.6728,.6456]} };
+// input ablation: tuned, no edges, constant features, dataset-specific
+const INP={ U:{gcn:[.9703,.9777,.8209,.9587],gin:[.9704,.9785,.8149,.9537],gps:[.9693,.9746,.7988,.9578]},
+ P:{gcn:[.7607,.7393,.7018,.7679],gin:[.7607,.7161,.7179,.7571],gps:[.7875,.7821,.7196,.7554]},
+ F:{gcn:[.7323,.5696,.6995,.6816],gin:[.7166,.5724,.7235,.6940],gps:[.7410,.5498,.7005,.6899]} };
+// readouts: mean, max, sum, role-aware, SAGPool, DiffPool, MinCutPool
+const RO={ U:{gcn:[.9684,.9732,.9623,.9717,.9703,.9612,.9605],gin:[.9579,.9704,.9533,.9677,.9683,.9573,.9574],gps:[.9729,.9736,.9693,.9722,.9671,.9695,.9592]},
+ P:{gcn:[.7554,.7518,.7607,.7268,.7286,.7571,.6750],gin:[.7607,.7732,.7643,.7179,.7821,.7679,.7304],gps:[.7875,.7518,.7464,.7446,.7393,.7429,.7589]},
+ F:{gcn:[.7083,.7083,.7069,.7323,.6880,.7069,.7203],gin:[.7138,.7189,.7134,.7166,.6876,.7055,.7281],gps:[.7382,.7456,.7240,.7410,.7198,.7065,.7327]} };
+const ROK=['mean','max','sum','role','sag','diff','mincut'];
+const ROPICK={U:{gcn:'sag',gin:'max',gps:'sum'},P:{gcn:'sum',gin:'mean',gps:'mean'},F:{gcn:'role',gin:'role',gps:'role'}};
+const ROLE={U:'news-aware',P:'SSE-type-aware',F:'degree-aware'};
+// readout choice: best mean validation accuracy (3 seeds) among search configurations using each readout, [val, #configs]
+const ROV={"U":{"gcn":[[0.9676,7],[0.9713,5],[0.9689,6],[0.9707,2],[0.975,5],[0.9573,1],[0.9609,4]],"gin":[[0.9652,7],[0.9719,5],[0.9676,6],[0.9713,2],[0.9713,5],[0.9664,1],[0.9646,4]],"gps":[[0.9725,4],[0.975,4],[0.9762,1],[0.9737,5],[0.9756,6],[0.9737,3],[0.975,7]]},"P":{"gcn":[[0.8138,7],[0.8138,5],[0.8198,6],[0.8108,2],[0.8168,5],[0.8078,1],[0.8168,4]],"gin":[[0.8288,7],[0.8048,5],[0.8078,6],[0.7958,2],[0.8108,5],[0.8078,1],[0.8108,4]],"gps":[[0.8168,4],[0.7958,4],[0.7988,1],[0.8078,5],[0.8048,6],[0.8078,3],[0.8018,7]]},"F":{"gcn":[[0.7404,7],[0.7427,5],[0.7343,6],[0.7519,2],[0.7327,5],[0.7227,1],[0.7335,4]],"gin":[[0.7419,7],[0.7519,5],[0.7488,6],[0.7558,2],[0.7527,5],[0.7419,1],[0.7435,4]],"gps":[[0.7496,4],[0.7273,4],[0.7174,1],[0.7573,5],[0.7427,6],[0.7465,3],[0.7465,7]]}};
+// test-set confusion matrices (mean counts over 10 seeds; rows = true 0/1, cols = predicted 0/1) and mean ROC (TPR on FPR grid, ±1 sd)
+const ROCX=[0.0,0.0025,0.005,0.0075,0.01,0.0125,0.015,0.0175,0.02,0.0225,0.025,0.0275,0.03,0.0325,0.035,0.0375,0.04,0.0425,0.045,0.0475,0.05,0.06,0.07,0.08,0.09,0.1,0.11,0.12,0.13,0.14,0.15,0.16,0.17,0.18,0.19,0.2,0.21,0.22,0.23,0.24,0.25,0.26,0.27,0.28,0.29,0.3,0.31,0.32,0.33,0.34,0.35,0.36,0.37,0.38,0.39,0.4,0.41,0.42,0.43,0.44,0.45,0.46,0.47,0.48,0.49,0.5,0.51,0.52,0.53,0.54,0.55,0.56,0.57,0.58,0.59,0.6,0.61,0.62,0.63,0.64,0.65,0.66,0.67,0.68,0.69,0.7,0.71,0.72,0.73,0.74,0.75,0.76,0.77,0.78,0.79,0.8,0.81,0.82,0.83,0.84,0.85,0.86,0.87,0.88,0.89,0.9,0.91,0.92,0.93,0.94,0.95,0.96,0.97,0.98,0.99,1.0];
+const CMR={"U":{"gcn":{"cm":[[1852.6,57.4],[55.8,1860.2]],"auc":[0.9904,0.0026],"tpr":[0.4218,0.6494,0.7286,0.7962,0.8551,0.8771,0.9125,0.9345,0.9486,0.957,0.9637,0.97,0.9733,0.9756,0.9773,0.979,0.9805,0.9815,0.9819,0.9826,0.9831,0.984,0.9848,0.9853,0.986,0.9867,0.9869,0.9873,0.9877,0.9879,0.9884,0.9888,0.9892,0.9895,0.9899,0.9901,0.9903,0.9904,0.9905,0.9909,0.9912,0.9914,0.9916,0.9916,0.9918,0.992,0.992,0.9922,0.9924,0.9925,0.9928,0.9928,0.993,0.9932,0.9932,0.9935,0.9938,0.994,0.9941,0.9942,0.9944,0.9947,0.9948,0.995,0.9954,0.9955,0.9958,0.9959,0.996,0.9961,0.9963,0.9965,0.9967,0.9969,0.997,0.9972,0.9974,0.9974,0.9975,0.9977,0.9978,0.9978,0.9979,0.9979,0.9979,0.9979,0.998,0.9982,0.9982,0.9982,0.9983,0.9984,0.9984,0.9984,0.9985,0.9986,0.9986,0.9987,0.9987,0.9989,0.999,0.9992,0.9992,0.9992,0.9993,0.9993,0.9993,0.9994,0.9994,0.9994,0.9995,0.9995,0.9996,0.9998,0.9999,1.0],"sd":[0.1724,0.1289,0.1036,0.0804,0.0483,0.0381,0.025,0.0155,0.013,0.0109,0.0085,0.0074,0.0067,0.0059,0.0051,0.0053,0.0049,0.0044,0.0041,0.0037,0.0035,0.003,0.0031,0.0027,0.0025,0.0025,0.0025,0.0026,0.0026,0.0024,0.0025,0.0026,0.0027,0.0027,0.0026,0.0025,0.0028,0.0027,0.0026,0.0029,0.0031,0.0032,0.0031,0.0031,0.0031,0.003,0.003,0.003,0.0028,0.0029,0.0028,0.0028,0.003,0.0028,0.0028,0.0029,0.0027,0.0026,0.0026,0.0025,0.0023,0.0023,0.0022,0.0021,0.002,0.0019,0.0018,0.0018,0.0018,0.0017,0.0016,0.0014,0.0012,0.001,0.0008,0.0007,0.0006,0.0005,0.0004,0.0003,0.0004,0.0003,0.0005,0.0005,0.0005,0.0005,0.0005,0.0005,0.0004,0.0004,0.0004,0.0006,0.0006,0.0006,0.0007,0.0006,0.0006,0.0006,0.0006,0.0006,0.0006,0.0005,0.0004,0.0004,0.0004,0.0004,0.0004,0.0004,0.0004,0.0004,0.0003,0.0004,0.0003,0.0003,0.0002,0.0]},"gin":{"cm":[[1870.6,39.4],[68.7,1847.3]],"auc":[0.9929,0.0009],"tpr":[0.6358,0.7163,0.7911,0.8331,0.8749,0.9169,0.9388,0.9558,0.9652,0.9691,0.9745,0.9775,0.9799,0.9812,0.9822,0.9831,0.9839,0.9849,0.9859,0.9862,0.9866,0.9875,0.9884,0.9889,0.9891,0.9896,0.9901,0.9906,0.991,0.9912,0.9915,0.9918,0.9921,0.9924,0.9927,0.9928,0.9929,0.9929,0.9931,0.9933,0.9935,0.9935,0.9937,0.9938,0.9938,0.9939,0.9941,0.9944,0.9945,0.9947,0.9948,0.995,0.9951,0.9953,0.9954,0.9955,0.9956,0.9956,0.996,0.9962,0.9962,0.9963,0.9966,0.9966,0.9967,0.9969,0.9969,0.9971,0.9974,0.9975,0.9975,0.9977,0.9978,0.9978,0.9979,0.9981,0.9982,0.9982,0.9982,0.9982,0.9983,0.9983,0.9985,0.9985,0.9985,0.9985,0.9986,0.9986,0.9988,0.9989,0.999,0.999,0.999,0.999,0.9991,0.9991,0.9992,0.9992,0.9993,0.9993,0.9994,0.9995,0.9995,0.9996,0.9996,0.9996,0.9997,0.9997,0.9997,0.9997,0.9997,0.9997,0.9997,0.9998,0.9998,1.0],"sd":[0.0308,0.0329,0.0345,0.0342,0.0334,0.0355,0.0348,0.0125,0.0083,0.0061,0.0041,0.0036,0.0036,0.0034,0.0037,0.003,0.0028,0.003,0.0026,0.0024,0.0019,0.0013,0.0011,0.001,0.001,0.001,0.0011,0.001,0.0012,0.0013,0.0016,0.0016,0.0015,0.0015,0.0014,0.0014,0.0013,0.0013,0.0011,0.0013,0.0013,0.0013,0.0013,0.0013,0.0013,0.0013,0.0012,0.0011,0.0011,0.0012,0.0011,0.0013,0.0012,0.0012,0.0011,0.0012,0.0012,0.0013,0.0012,0.0011,0.0011,0.0012,0.0012,0.0011,0.001,0.0011,0.0011,0.0011,0.0008,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0007,0.0008,0.0007,0.0007,0.0007,0.0007,0.0006,0.0006,0.0006,0.0006,0.0006,0.0005,0.0005,0.0004,0.0004,0.0004,0.0004,0.0004,0.0004,0.0004,0.0004,0.0005,0.0005,0.0005,0.0005,0.0006,0.0006,0.0005,0.0004,0.0004,0.0004,0.0004,0.0004,0.0004,0.0004,0.0004,0.0004,0.0004,0.0003,0.0003,0.0]},"gps":{"cm":[[1848.9,61.1],[50.4,1865.6]],"auc":[0.9851,0.0041],"tpr":[0.1116,0.3369,0.5401,0.677,0.7964,0.8486,0.9038,0.9246,0.9371,0.9482,0.9575,0.9677,0.973,0.9754,0.9767,0.9773,0.9785,0.9793,0.9798,0.9806,0.9809,0.982,0.9829,0.9833,0.9836,0.9841,0.9844,0.9847,0.9849,0.9853,0.9856,0.9861,0.9863,0.9864,0.9865,0.9866,0.9868,0.9869,0.9874,0.9877,0.9879,0.9882,0.9886,0.9888,0.9889,0.989,0.9891,0.9892,0.9894,0.9894,0.9895,0.9897,0.9897,0.9899,0.99,0.9902,0.9903,0.9905,0.9907,0.9908,0.9911,0.9912,0.9913,0.9915,0.9916,0.9916,0.9918,0.9919,0.9921,0.9921,0.9923,0.9925,0.9925,0.9926,0.993,0.9931,0.9932,0.9932,0.9934,0.9936,0.9937,0.9939,0.9941,0.9943,0.9944,0.9946,0.9947,0.9949,0.995,0.995,0.995,0.9951,0.9951,0.9953,0.9955,0.9956,0.9957,0.9958,0.9958,0.9959,0.9959,0.996,0.9962,0.9965,0.9967,0.9969,0.9971,0.9973,0.9977,0.9981,0.9983,0.9988,0.9993,0.9995,0.9997,1.0],"sd":[0.1797,0.2048,0.1491,0.1294,0.0819,0.0658,0.0327,0.0313,0.0285,0.0231,0.0178,0.0118,0.0101,0.0083,0.0076,0.0074,0.0069,0.0064,0.0066,0.0066,0.0063,0.0063,0.0059,0.0059,0.0057,0.0058,0.0058,0.0057,0.0056,0.0055,0.0055,0.0055,0.0055,0.0055,0.0055,0.0054,0.0054,0.0051,0.0047,0.0045,0.0045,0.0043,0.0041,0.0039,0.004,0.004,0.004,0.0041,0.0039,0.0039,0.0039,0.0039,0.0038,0.0038,0.0038,0.0038,0.0038,0.0036,0.0035,0.0034,0.0034,0.0034,0.0031,0.003,0.0029,0.003,0.0028,0.0027,0.0026,0.0026,0.0026,0.0025,0.0025,0.0025,0.0024,0.0023,0.0022,0.0022,0.0019,0.0017,0.0015,0.0015,0.0016,0.0016,0.0016,0.0015,0.0014,0.0014,0.0014,0.0014,0.0013,0.0013,0.0013,0.0014,0.0014,0.0014,0.0015,0.0012,0.0012,0.0013,0.0013,0.0012,0.0013,0.001,0.001,0.0009,0.0008,0.0007,0.0006,0.0004,0.0003,0.0004,0.0004,0.0004,0.0004,0.0]}},"P":{"gcn":{"cm":[[58.1,8.9],[18.4,26.6]],"auc":[0.8342,0.0181],"tpr":[0.0822,0.0969,0.1116,0.1263,0.141,0.1557,0.2391,0.2456,0.2521,0.2586,0.2651,0.2717,0.3689,0.3689,0.3689,0.3689,0.3689,0.3689,0.44,0.44,0.44,0.4822,0.4822,0.5178,0.54,0.54,0.5622,0.5822,0.5822,0.6067,0.6311,0.6311,0.6578,0.6689,0.6689,0.6844,0.6956,0.6956,0.7111,0.7644,0.7644,0.7689,0.7867,0.7867,0.8,0.8133,0.8133,0.8311,0.8356,0.8356,0.84,0.8444,0.8444,0.8467,0.8578,0.8578,0.8689,0.88,0.88,0.8889,0.8889,0.8889,0.8911,0.8956,0.8956,0.9022,0.9178,0.9178,0.9289,0.9311,0.9311,0.9356,0.9378,0.9378,0.9422,0.9422,0.9422,0.9467,0.9556,0.9556,0.96,0.9644,0.9644,0.9689,0.9711,0.9711,0.9733,0.9756,0.9756,0.9756,0.98,0.98,0.9889,0.9889,0.9889,0.9911,0.9933,0.9933,0.9956,0.9978,0.9978,0.9978,0.9978,0.9978,0.9978,0.9978,0.9978,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0],"sd":[0.1235,0.1173,0.1121,0.108,0.1052,0.1039,0.1479,0.1427,0.1378,0.1334,0.1296,0.1262,0.0735,0.0735,0.0735,0.0735,0.0735,0.0735,0.0677,0.0677,0.0677,0.0492,0.0492,0.0524,0.0492,0.0492,0.0584,0.0532,0.0532,0.0503,0.0494,0.0494,0.0515,0.0354,0.0354,0.0429,0.0445,0.0445,0.0491,0.0447,0.0447,0.0408,0.0505,0.0505,0.0457,0.0526,0.0526,0.0351,0.0395,0.0395,0.0344,0.0347,0.0347,0.0384,0.0335,0.0335,0.0354,0.03,0.03,0.0347,0.0347,0.0347,0.0305,0.0315,0.0315,0.0281,0.0211,0.0211,0.0175,0.0195,0.0195,0.0195,0.0204,0.0204,0.0155,0.0155,0.0155,0.0187,0.0148,0.0148,0.0141,0.0187,0.0187,0.0215,0.0211,0.0211,0.0204,0.0164,0.0164,0.0164,0.0164,0.0164,0.0117,0.0117,0.0117,0.0115,0.0107,0.0107,0.0094,0.007,0.007,0.007,0.007,0.007,0.007,0.007,0.007,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]},"gin":{"cm":[[56.6,10.4],[16.4,28.6]],"auc":[0.802,0.0252],"tpr":[0.2089,0.2089,0.2089,0.2089,0.2089,0.2089,0.3267,0.3267,0.3267,0.3267,0.3267,0.3267,0.3711,0.3711,0.3711,0.3711,0.3711,0.3711,0.4,0.4,0.4,0.4311,0.4311,0.48,0.5111,0.5111,0.5356,0.5667,0.5667,0.5933,0.6267,0.6267,0.6533,0.6733,0.6733,0.6822,0.6867,0.6867,0.6933,0.7089,0.7089,0.7244,0.7333,0.7333,0.7556,0.76,0.76,0.7689,0.7756,0.7756,0.78,0.7978,0.7978,0.8067,0.8067,0.8067,0.8089,0.8111,0.8111,0.82,0.8311,0.8311,0.8378,0.8467,0.8467,0.8533,0.8622,0.8622,0.8667,0.8667,0.8667,0.8756,0.8756,0.8756,0.88,0.8889,0.8889,0.8933,0.9044,0.9044,0.92,0.9222,0.9222,0.9311,0.9311,0.9311,0.94,0.9489,0.9489,0.9533,0.9556,0.9556,0.9556,0.9622,0.9622,0.9622,0.9644,0.9644,0.9667,0.9711,0.9711,0.9733,0.9756,0.9756,0.98,0.9844,0.9844,0.9844,0.9867,0.9867,0.9933,0.9956,0.9956,0.9978,1.0,1.0],"sd":[0.1204,0.1204,0.1204,0.1204,0.1204,0.1204,0.1185,0.1185,0.1185,0.1185,0.1185,0.1185,0.0989,0.0989,0.0989,0.0989,0.0989,0.0989,0.1021,0.1021,0.1021,0.0639,0.0639,0.0681,0.0811,0.0811,0.0691,0.0567,0.0567,0.0734,0.0591,0.0591,0.0664,0.0602,0.0602,0.0565,0.0578,0.0578,0.0552,0.0578,0.0578,0.0613,0.062,0.062,0.0611,0.0644,0.0644,0.0613,0.0641,0.0641,0.0666,0.0568,0.0568,0.0565,0.0565,0.0565,0.0585,0.0604,0.0604,0.0568,0.0546,0.0546,0.0545,0.0578,0.0578,0.0604,0.0609,0.0609,0.0593,0.0593,0.0593,0.0639,0.0639,0.0639,0.0647,0.0593,0.0593,0.0609,0.0514,0.0514,0.0281,0.0301,0.0301,0.0286,0.0286,0.0286,0.0297,0.015,0.015,0.0126,0.0148,0.0148,0.0148,0.0183,0.0183,0.0183,0.0187,0.0187,0.0157,0.0107,0.0107,0.0094,0.0126,0.0126,0.0126,0.015,0.015,0.015,0.0155,0.0155,0.015,0.0094,0.0094,0.007,0.0,0.0]},"gps":{"cm":[[56.4,10.6],[14.3,30.7]],"auc":[0.8384,0.0323],"tpr":[0.2756,0.2756,0.2756,0.2756,0.2756,0.2756,0.3378,0.3378,0.3378,0.3378,0.3378,0.3378,0.3867,0.3867,0.3867,0.3867,0.3867,0.3867,0.4311,0.4311,0.4311,0.4667,0.4667,0.5267,0.5622,0.5622,0.5911,0.6222,0.6222,0.64,0.6667,0.6667,0.6867,0.7089,0.7089,0.7311,0.7533,0.7533,0.7689,0.8,0.8,0.8133,0.8244,0.8244,0.8333,0.8422,0.8422,0.8489,0.8533,0.8533,0.8556,0.8556,0.8556,0.8556,0.8622,0.8622,0.8667,0.8733,0.8733,0.88,0.8822,0.8822,0.8867,0.8911,0.8911,0.8911,0.8978,0.8978,0.9044,0.9089,0.9089,0.9156,0.9178,0.9178,0.9178,0.9178,0.9178,0.9222,0.9311,0.9311,0.94,0.9422,0.9422,0.9422,0.9467,0.9467,0.9533,0.96,0.96,0.9667,0.9667,0.9667,0.9667,0.9689,0.9689,0.9711,0.9711,0.9711,0.9778,0.9822,0.9822,0.9844,0.9844,0.9844,0.9844,0.9844,0.9844,0.9911,0.9933,0.9933,0.9933,0.9978,0.9978,1.0,1.0,1.0],"sd":[0.1195,0.1195,0.1195,0.1195,0.1195,0.1195,0.0803,0.0803,0.0803,0.0803,0.0803,0.0803,0.0785,0.0785,0.0785,0.0785,0.0785,0.0785,0.0989,0.0989,0.0989,0.0818,0.0818,0.0784,0.1,0.1,0.1033,0.0949,0.0949,0.0817,0.0913,0.0913,0.1055,0.0773,0.0773,0.0683,0.0691,0.0691,0.0546,0.0419,0.0419,0.0366,0.0354,0.0354,0.0395,0.0305,0.0305,0.0311,0.0318,0.0318,0.0319,0.0319,0.0319,0.0319,0.0344,0.0344,0.0378,0.0364,0.0364,0.0335,0.0348,0.0348,0.0322,0.0354,0.0354,0.0354,0.0351,0.0351,0.0315,0.0322,0.0322,0.0311,0.0315,0.0315,0.0315,0.0315,0.0315,0.0351,0.0305,0.0305,0.0378,0.0366,0.0366,0.0366,0.0351,0.0351,0.0354,0.0293,0.0293,0.0301,0.0301,0.0301,0.0301,0.03,0.03,0.0235,0.0235,0.0235,0.0257,0.0204,0.0204,0.0211,0.0211,0.0211,0.0211,0.0211,0.0211,0.0155,0.015,0.015,0.015,0.007,0.007,0.0,0.0,0.0]}},"F":{"gcn":{"cm":[[124.5,69.5],[47.8,192.2]],"auc":[0.7871,0.0159],"tpr":[0.0354,0.0354,0.0354,0.0544,0.0546,0.098,0.0981,0.1161,0.1162,0.1371,0.1371,0.1846,0.1846,0.2087,0.2087,0.2367,0.2367,0.2629,0.2629,0.2871,0.2871,0.3296,0.3612,0.39,0.4308,0.4496,0.4692,0.49,0.5142,0.5267,0.5487,0.5675,0.5821,0.5979,0.6179,0.6279,0.6462,0.6596,0.6746,0.6912,0.7083,0.7158,0.7304,0.7396,0.7471,0.7546,0.7646,0.7688,0.7733,0.7783,0.7833,0.7908,0.8,0.8063,0.8125,0.8192,0.8283,0.8342,0.8396,0.8463,0.8542,0.8592,0.8629,0.8679,0.8721,0.8762,0.8787,0.8846,0.8883,0.8917,0.8946,0.8971,0.9004,0.9025,0.9037,0.9083,0.9113,0.9146,0.9183,0.9217,0.9258,0.9287,0.9292,0.9304,0.9342,0.9354,0.9363,0.9383,0.9404,0.9417,0.9437,0.945,0.9463,0.9492,0.9529,0.9563,0.9579,0.96,0.965,0.9667,0.9692,0.9742,0.9758,0.9762,0.9796,0.9825,0.9833,0.9854,0.9867,0.9892,0.9908,0.9929,0.9946,0.9971,0.9992,1.0],"sd":[0.0174,0.0174,0.0174,0.0256,0.0257,0.0548,0.0548,0.0541,0.0541,0.0603,0.0603,0.088,0.088,0.0844,0.0844,0.0826,0.0826,0.0866,0.0866,0.0783,0.0783,0.0616,0.0569,0.0472,0.0445,0.041,0.0341,0.0421,0.0451,0.0482,0.0513,0.0497,0.0524,0.0499,0.0436,0.0431,0.0414,0.0375,0.0379,0.0346,0.0334,0.0339,0.0364,0.0364,0.0394,0.0318,0.0283,0.0277,0.0277,0.0272,0.0257,0.0258,0.0215,0.0237,0.0227,0.02,0.0188,0.0181,0.0205,0.0191,0.0237,0.022,0.0228,0.0198,0.0176,0.0184,0.0208,0.0197,0.019,0.0178,0.0191,0.0207,0.019,0.0194,0.0196,0.0183,0.0191,0.0188,0.0186,0.0207,0.0219,0.0221,0.022,0.0222,0.02,0.0207,0.0208,0.0208,0.0176,0.018,0.0191,0.0194,0.0164,0.0177,0.0132,0.0097,0.0095,0.0117,0.0111,0.0113,0.0102,0.0081,0.007,0.0074,0.0087,0.0087,0.0073,0.006,0.0047,0.0035,0.0038,0.0044,0.0034,0.0028,0.0018,0.0]},"gin":{"cm":[[123.8,70.2],[51.5,188.5]],"auc":[0.7924,0.0152],"tpr":[0.0375,0.0419,0.0464,0.0768,0.0774,0.1193,0.1199,0.1583,0.1583,0.1862,0.1862,0.2171,0.2171,0.233,0.2332,0.2508,0.2508,0.2604,0.2604,0.2925,0.2925,0.3283,0.3767,0.4083,0.4292,0.4467,0.4767,0.4987,0.5229,0.5421,0.5588,0.58,0.5862,0.6013,0.6121,0.6271,0.64,0.6533,0.6646,0.675,0.6854,0.6946,0.7025,0.7171,0.73,0.7388,0.7442,0.7521,0.7667,0.7733,0.7846,0.7917,0.7992,0.8067,0.8158,0.8229,0.8308,0.835,0.8417,0.8492,0.8542,0.8567,0.8642,0.8725,0.8771,0.8812,0.8863,0.8908,0.8933,0.8996,0.9042,0.9062,0.9133,0.9158,0.9175,0.9225,0.9238,0.9287,0.93,0.9313,0.9371,0.9392,0.9408,0.9437,0.9463,0.9512,0.9546,0.9567,0.9579,0.9617,0.9637,0.9658,0.9667,0.9683,0.9692,0.97,0.9713,0.9738,0.9738,0.975,0.9762,0.9783,0.9804,0.9817,0.9846,0.9863,0.9896,0.9912,0.9921,0.9938,0.995,0.9967,0.9971,0.9979,0.9988,1.0],"sd":[0.0246,0.0208,0.0256,0.0343,0.0351,0.0454,0.0457,0.0528,0.0528,0.0674,0.0674,0.0498,0.0498,0.0469,0.047,0.0482,0.0482,0.0469,0.0469,0.0448,0.0448,0.0536,0.0606,0.0522,0.0545,0.0594,0.0551,0.0558,0.0632,0.0607,0.0551,0.0505,0.049,0.044,0.0423,0.0411,0.0404,0.0354,0.0371,0.0373,0.0331,0.0357,0.042,0.0419,0.0414,0.0396,0.0359,0.0333,0.0186,0.0187,0.0156,0.0161,0.017,0.0178,0.0215,0.0225,0.0239,0.0231,0.0229,0.0218,0.0234,0.0229,0.0229,0.0233,0.0238,0.0229,0.0228,0.024,0.0236,0.0197,0.024,0.024,0.0195,0.02,0.0211,0.0208,0.0222,0.019,0.0182,0.0185,0.0169,0.0154,0.0183,0.0168,0.0148,0.013,0.0145,0.0142,0.0125,0.0118,0.0118,0.0116,0.0106,0.0104,0.009,0.0094,0.0099,0.0074,0.0074,0.0083,0.0096,0.0098,0.0098,0.0093,0.0083,0.0056,0.004,0.0046,0.0041,0.0035,0.0033,0.0038,0.004,0.0029,0.002,0.0]},"gps":{"cm":[[132.8,61.2],[54.6,185.4]],"auc":[0.7991,0.0169],"tpr":[0.0454,0.0454,0.0454,0.0792,0.0792,0.1121,0.1121,0.1346,0.1346,0.18,0.18,0.23,0.23,0.2487,0.2487,0.2708,0.2708,0.2925,0.2925,0.3133,0.3133,0.3492,0.3717,0.3992,0.4175,0.4475,0.4692,0.4992,0.5171,0.5367,0.5533,0.5804,0.5867,0.6079,0.6225,0.635,0.6562,0.6687,0.6817,0.6967,0.7112,0.7188,0.7304,0.74,0.7525,0.7671,0.7733,0.7833,0.7896,0.795,0.8017,0.8067,0.8121,0.8167,0.8229,0.8287,0.835,0.8408,0.85,0.8579,0.8629,0.8675,0.8725,0.8762,0.8817,0.8879,0.8887,0.8912,0.8983,0.9025,0.9071,0.9096,0.9129,0.9171,0.92,0.9238,0.93,0.9333,0.935,0.9383,0.9412,0.9446,0.9467,0.9492,0.9512,0.9546,0.9554,0.9604,0.9625,0.9658,0.9667,0.9688,0.9704,0.9717,0.975,0.9762,0.9775,0.9788,0.9792,0.98,0.9829,0.9838,0.9846,0.9854,0.9871,0.9879,0.9887,0.9896,0.9904,0.9929,0.9938,0.9946,0.9963,0.9979,0.9996,1.0],"sd":[0.0607,0.0607,0.0607,0.0619,0.0619,0.0549,0.0549,0.054,0.054,0.0751,0.0751,0.0789,0.0789,0.0839,0.0839,0.0881,0.0881,0.0881,0.0881,0.0967,0.0967,0.0972,0.1008,0.0904,0.0851,0.0666,0.0647,0.0651,0.0714,0.0623,0.0545,0.0386,0.0398,0.0365,0.0373,0.0378,0.0413,0.047,0.0387,0.038,0.0353,0.0333,0.0333,0.0282,0.0227,0.0161,0.017,0.0183,0.0201,0.0198,0.0179,0.0182,0.0185,0.0169,0.0192,0.0204,0.0177,0.0214,0.0167,0.0151,0.0142,0.0144,0.0139,0.0126,0.0131,0.0132,0.0139,0.0137,0.0129,0.0145,0.0147,0.0129,0.0128,0.0138,0.0158,0.0171,0.0154,0.016,0.0152,0.0163,0.0161,0.0151,0.0161,0.0179,0.0182,0.0179,0.0161,0.0138,0.0133,0.0133,0.013,0.0125,0.0132,0.0129,0.0116,0.0113,0.0115,0.011,0.0113,0.0119,0.0105,0.0093,0.0081,0.0084,0.0072,0.0069,0.0068,0.0066,0.0071,0.0086,0.0088,0.0071,0.0054,0.004,0.0013,0.0]}}};
+const SEARCH={"U":{"gcn":[[128,4,0.2,"sag",0.001,0.0,0,0.975],[32,1,0.1,"max",0.01,0.0,0,0.9713],[128,3,0.2,"news",0.001,0.0,0,0.9707],[128,3,0.5,"sag",0.001,1e-05,0,0.9701],[64,3,0.1,"sag",0.003,1e-05,0,0.9701],[64,3,0.1,"max",0.001,0.0001,0,0.9695],[64,4,0.0,"add",0.01,1e-05,0,0.9689],[32,4,0.0,"sag",0.003,1e-05,0,0.9689],[128,4,0.2,"news",0.003,0.0001,0,0.9689],[128,4,0.0,"sag",0.001,0.0001,0,0.9683],[32,3,0.0,"max",0.01,0.0,0,0.9676],[32,3,0.5,"mean",0.001,0.0001,0,0.9676],[32,2,0.5,"mean",0.001,1e-05,0,0.9676],[64,2,0.2,"max",0.001,0.0,0,0.967],[128,2,0.2,"max",0.001,0.0001,0,0.9664],[64,2,0.2,"mean",0.01,0.0,0,0.9658],[64,1,0.1,"add",0.001,1e-05,0,0.9652],[64,3,0.5,"add",0.01,0.0,0,0.9646],[32,1,0.5,"mean",0.003,0.0,0,0.9634],[128,3,0.0,"add",0.01,0.0,0,0.9615],[128,3,0.5,"mean",0.01,1e-05,0,0.9615],[32,2,0.0,"mincut",0.001,0.0001,0,0.9609],[128,1,0.2,"mincut",0.01,0.0,0,0.9603],[64,1,0.2,"mean",0.001,0.0,0,0.9597],[32,1,0.0,"mean",0.001,0.0001,0,0.9597],[128,4,0.0,"add",0.01,1e-05,0,0.9585],[64,2,0.0,"diff",0.001,0.0001,0,0.9573],[64,1,0.0,"mincut",0.001,0.0001,0,0.9573],[64,2,0.2,"add",0.01,1e-05,0,0.9554],[128,3,0.0,"mincut",0.01,0.0,0,0.6758]],"gin":[[32,1,0.1,"max",0.01,0.0,0,0.9719],[32,4,0.0,"sag",0.003,1e-05,0,0.9713],[128,4,0.2,"news",0.003,0.0001,0,0.9713],[128,3,0.5,"sag",0.001,1e-05,0,0.9707],[128,4,0.2,"sag",0.001,0.0,0,0.9701],[64,3,0.1,"max",0.001,0.0001,0,0.9701],[64,3,0.1,"sag",0.003,1e-05,0,0.9689],[32,3,0.0,"max",0.01,0.0,0,0.9683],[128,3,0.2,"news",0.001,0.0,0,0.9683],[64,3,0.5,"add",0.01,0.0,0,0.9676],[64,2,0.2,"max",0.001,0.0,0,0.9676],[128,2,0.2,"max",0.001,0.0001,0,0.967],[64,2,0.0,"diff",0.001,0.0001,0,0.9664],[64,1,0.1,"add",0.001,1e-05,0,0.9652],[32,3,0.5,"mean",0.001,0.0001,0,0.9652],[128,3,0.0,"mincut",0.01,0.0,0,0.9646],[128,4,0.0,"add",0.01,1e-05,0,0.9646],[128,4,0.0,"sag",0.001,0.0001,0,0.964],[64,4,0.0,"add",0.01,1e-05,0,0.9634],[32,1,0.5,"mean",0.003,0.0,0,0.9634],[32,2,0.5,"mean",0.001,1e-05,0,0.9628],[128,1,0.2,"mincut",0.01,0.0,0,0.9628],[128,3,0.5,"mean",0.01,1e-05,0,0.9628],[64,1,0.0,"mincut",0.001,0.0001,0,0.9621],[64,2,0.2,"add",0.01,1e-05,0,0.9615],[128,3,0.0,"add",0.01,0.0,0,0.9609],[32,2,0.0,"mincut",0.001,0.0001,0,0.9609],[64,1,0.2,"mean",0.001,0.0,0,0.9603],[64,2,0.2,"mean",0.01,0.0,0,0.9597],[32,1,0.0,"mean",0.001,0.0001,0,0.9597]],"gps":[[64,4,0.0,"add",0.01,1e-05,4,0.9762],[32,1,0.1,"sag",0.01,0.0,4,0.9756],[128,2,0.1,"mincut",0.001,0.0001,2,0.975],[128,2,0.2,"max",0.001,0.0,2,0.975],[128,3,0.1,"mincut",0.001,0.0001,4,0.9744],[32,1,0.5,"max",0.003,1e-05,4,0.9744],[64,2,0.0,"sag",0.003,0.0001,2,0.9737],[128,1,0.2,"news",0.003,0.0001,2,0.9737],[32,1,0.0,"diff",0.01,0.0001,4,0.9737],[32,3,0.0,"news",0.01,0.0001,4,0.9737],[64,4,0.2,"sag",0.001,0.0001,2,0.9737],[128,1,0.0,"diff",0.003,0.0001,2,0.9731],[32,1,0.2,"sag",0.003,0.0,4,0.9725],[32,2,0.0,"diff",0.003,0.0,2,0.9725],[32,3,0.0,"mean",0.01,0.0,2,0.9725],[32,1,0.5,"max",0.01,0.0,2,0.9719],[128,3,0.5,"mean",0.001,0.0001,2,0.9719],[32,4,0.5,"sag",0.01,1e-05,4,0.9713],[64,2,0.2,"news",0.001,0.0,2,0.9713],[128,3,0.5,"mean",0.01,1e-05,4,0.9707],[128,4,0.2,"max",0.01,1e-05,2,0.9707],[128,3,0.5,"news",0.01,0.0001,4,0.9701],[128,3,0.0,"sag",0.003,0.0001,2,0.9695],[32,3,0.2,"mean",0.01,1e-05,2,0.9676],[32,3,0.2,"news",0.001,0.0,4,0.9676],[64,1,0.0,"mincut",0.01,1e-05,4,0.967],[32,2,0.1,"mincut",0.001,0.0001,4,0.9628],[128,4,0.0,"mincut",0.003,0.0,2,0.8248],[128,2,0.0,"mincut",0.01,0.0001,2,0.8168],[128,4,0.5,"mincut",0.01,1e-05,2,0.801]]},"P":{"gcn":[[128,4,0.0,"add",0.01,1e-05,0,0.8198],[64,3,0.1,"sag",0.003,1e-05,0,0.8168],[64,1,0.0,"mincut",0.001,0.0001,0,0.8168],[64,3,0.1,"max",0.001,0.0001,0,0.8138],[32,4,0.0,"sag",0.003,1e-05,0,0.8138],[32,3,0.0,"max",0.01,0.0,0,0.8138],[64,1,0.2,"mean",0.001,0.0,0,0.8138],[128,3,0.0,"add",0.01,0.0,0,0.8138],[128,4,0.2,"type",0.003,0.0001,0,0.8108],[128,4,0.2,"sag",0.001,0.0,0,0.8108],[128,4,0.0,"sag",0.001,0.0001,0,0.8108],[64,2,0.0,"diff",0.001,0.0001,0,0.8078],[64,4,0.0,"add",0.01,1e-05,0,0.8078],[128,2,0.2,"max",0.001,0.0001,0,0.8048],[128,3,0.2,"type",0.001,0.0,0,0.8018],[32,1,0.1,"max",0.01,0.0,0,0.8018],[64,1,0.1,"add",0.001,1e-05,0,0.8018],[128,3,0.5,"mean",0.01,1e-05,0,0.8018],[128,1,0.2,"mincut",0.01,0.0,0,0.7988],[64,2,0.2,"mean",0.01,0.0,0,0.7988],[64,2,0.2,"max",0.001,0.0,0,0.7988],[64,2,0.2,"add",0.01,1e-05,0,0.7988],[32,1,0.0,"mean",0.001,0.0001,0,0.7958],[32,3,0.5,"mean",0.001,0.0001,0,0.7958],[32,1,0.5,"mean",0.003,0.0,0,0.7958],[32,2,0.0,"mincut",0.001,0.0001,0,0.7928],[32,2,0.5,"mean",0.001,1e-05,0,0.7868],[64,3,0.5,"add",0.01,0.0,0,0.7808],[128,3,0.5,"sag",0.001,1e-05,0,0.7808],[128,3,0.0,"mincut",0.01,0.0,0,0.6787]],"gin":[[64,2,0.2,"mean",0.01,0.0,0,0.8288],[32,1,0.0,"mean",0.001,0.0001,0,0.8198],[64,1,0.0,"mincut",0.001,0.0001,0,0.8108],[32,4,0.0,"sag",0.003,1e-05,0,0.8108],[32,2,0.5,"mean",0.001,1e-05,0,0.8078],[64,2,0.0,"diff",0.001,0.0001,0,0.8078],[32,3,0.5,"mean",0.001,0.0001,0,0.8078],[64,1,0.2,"mean",0.001,0.0,0,0.8078],[128,3,0.0,"add",0.01,0.0,0,0.8078],[32,3,0.0,"max",0.01,0.0,0,0.8048],[32,2,0.0,"mincut",0.001,0.0001,0,0.8018],[128,4,0.0,"add",0.01,1e-05,0,0.8018],[64,3,0.1,"sag",0.003,1e-05,0,0.8018],[64,4,0.0,"add",0.01,1e-05,0,0.8018],[128,4,0.0,"sag",0.001,0.0001,0,0.8018],[32,1,0.5,"mean",0.003,0.0,0,0.8018],[128,1,0.2,"mincut",0.01,0.0,0,0.7988],[32,1,0.1,"max",0.01,0.0,0,0.7988],[128,3,0.5,"mean",0.01,1e-05,0,0.7988],[64,2,0.2,"max",0.001,0.0,0,0.7988],[128,3,0.2,"type",0.001,0.0,0,0.7958],[128,3,0.5,"sag",0.001,1e-05,0,0.7958],[64,2,0.2,"add",0.01,1e-05,0,0.7958],[64,3,0.1,"max",0.001,0.0001,0,0.7928],[64,1,0.1,"add",0.001,1e-05,0,0.7928],[128,4,0.2,"sag",0.001,0.0,0,0.7838],[128,2,0.2,"max",0.001,0.0001,0,0.7808],[128,4,0.2,"type",0.003,0.0001,0,0.7778],[64,3,0.5,"add",0.01,0.0,0,0.7658],[128,3,0.0,"mincut",0.01,0.0,0,0.7477]],"gps":[[32,3,0.2,"mean",0.01,1e-05,2,0.8168],[128,1,0.2,"type",0.003,0.0001,2,0.8078],[128,1,0.0,"diff",0.003,0.0001,2,0.8078],[64,2,0.0,"sag",0.003,0.0001,2,0.8048],[32,1,0.1,"sag",0.01,0.0,4,0.8048],[64,2,0.2,"type",0.001,0.0,2,0.8048],[32,3,0.0,"mean",0.01,0.0,2,0.8048],[64,4,0.2,"sag",0.001,0.0001,2,0.8048],[128,2,0.0,"mincut",0.01,0.0001,2,0.8018],[64,1,0.0,"mincut",0.01,1e-05,4,0.7988],[64,4,0.0,"add",0.01,1e-05,4,0.7988],[128,3,0.0,"sag",0.003,0.0001,2,0.7988],[32,3,0.0,"type",0.01,0.0001,4,0.7988],[32,2,0.1,"mincut",0.001,0.0001,4,0.7988],[32,3,0.2,"type",0.001,0.0,4,0.7958],[128,4,0.2,"max",0.01,1e-05,2,0.7958],[128,4,0.0,"mincut",0.003,0.0,2,0.7928],[128,3,0.1,"mincut",0.001,0.0001,4,0.7898],[128,2,0.2,"max",0.001,0.0,2,0.7898],[32,1,0.0,"diff",0.01,0.0001,4,0.7898],[32,1,0.2,"sag",0.003,0.0,4,0.7868],[128,3,0.5,"mean",0.001,0.0001,2,0.7838],[32,1,0.5,"max",0.003,1e-05,4,0.7838],[32,2,0.0,"diff",0.003,0.0,2,0.7838],[32,1,0.5,"max",0.01,0.0,2,0.7838],[128,2,0.1,"mincut",0.001,0.0001,2,0.7778],[128,3,0.5,"mean",0.01,1e-05,4,0.7688],[128,3,0.5,"type",0.01,0.0001,4,0.7477],[32,4,0.5,"sag",0.01,1e-05,4,0.7357],[128,4,0.5,"mincut",0.01,1e-05,2,0.6967]]},"F":{"gcn":[[128,3,0.2,"degree",0.001,0.0,0,0.7519],[128,4,0.2,"degree",0.003,0.0001,0,0.7435],[32,3,0.0,"max",0.01,0.0,0,0.7427],[64,2,0.2,"mean",0.01,0.0,0,0.7404],[64,2,0.2,"add",0.01,1e-05,0,0.7343],[128,1,0.2,"mincut",0.01,0.0,0,0.7335],[32,4,0.0,"sag",0.003,1e-05,0,0.7327],[32,2,0.0,"mincut",0.001,0.0001,0,0.732],[64,2,0.2,"max",0.001,0.0,0,0.732],[128,4,0.0,"add",0.01,1e-05,0,0.7312],[128,3,0.5,"mean",0.01,1e-05,0,0.7304],[128,3,0.0,"mincut",0.01,0.0,0,0.7289],[64,1,0.2,"mean",0.001,0.0,0,0.7289],[64,4,0.0,"add",0.01,1e-05,0,0.7281],[32,3,0.5,"mean",0.001,0.0001,0,0.7273],[128,2,0.2,"max",0.001,0.0001,0,0.7266],[64,3,0.1,"max",0.001,0.0001,0,0.7266],[128,3,0.0,"add",0.01,0.0,0,0.7258],[32,1,0.5,"mean",0.003,0.0,0,0.725],[128,4,0.2,"sag",0.001,0.0,0,0.7235],[32,1,0.0,"mean",0.001,0.0001,0,0.7227],[32,1,0.1,"max",0.01,0.0,0,0.7227],[64,2,0.0,"diff",0.001,0.0001,0,0.7227],[64,1,0.0,"mincut",0.001,0.0001,0,0.722],[64,1,0.1,"add",0.001,1e-05,0,0.7204],[64,3,0.1,"sag",0.003,1e-05,0,0.7197],[32,2,0.5,"mean",0.001,1e-05,0,0.7189],[64,3,0.5,"add",0.01,0.0,0,0.7151],[128,3,0.5,"sag",0.001,1e-05,0,0.6997],[128,4,0.0,"sag",0.001,0.0001,0,0.6935]],"gin":[[128,3,0.2,"degree",0.001,0.0,0,0.7558],[32,4,0.0,"sag",0.003,1e-05,0,0.7527],[32,3,0.0,"max",0.01,0.0,0,0.7519],[128,4,0.0,"add",0.01,1e-05,0,0.7488],[64,3,0.1,"max",0.001,0.0001,0,0.7465],[64,2,0.2,"add",0.01,1e-05,0,0.745],[32,2,0.0,"mincut",0.001,0.0001,0,0.7435],[64,2,0.0,"diff",0.001,0.0001,0,0.7419],[32,1,0.0,"mean",0.001,0.0001,0,0.7419],[128,3,0.0,"add",0.01,0.0,0,0.7412],[128,2,0.2,"max",0.001,0.0001,0,0.7404],[64,4,0.0,"add",0.01,1e-05,0,0.7404],[128,4,0.0,"sag",0.001,0.0001,0,0.7396],[64,2,0.2,"mean",0.01,0.0,0,0.7389],[64,2,0.2,"max",0.001,0.0,0,0.7381],[128,4,0.2,"degree",0.003,0.0001,0,0.7366],[128,3,0.5,"mean",0.01,1e-05,0,0.7366],[32,1,0.1,"max",0.01,0.0,0,0.735],[128,3,0.0,"mincut",0.01,0.0,0,0.735],[64,1,0.2,"mean",0.001,0.0,0,0.7327],[32,3,0.5,"mean",0.001,0.0001,0,0.7327],[64,1,0.0,"mincut",0.001,0.0001,0,0.7273],[64,3,0.5,"add",0.01,0.0,0,0.7258],[64,1,0.1,"add",0.001,1e-05,0,0.7258],[32,1,0.5,"mean",0.003,0.0,0,0.7243],[32,2,0.5,"mean",0.001,1e-05,0,0.7212],[128,3,0.5,"sag",0.001,1e-05,0,0.7204],[128,1,0.2,"mincut",0.01,0.0,0,0.7204],[128,4,0.2,"sag",0.001,0.0,0,0.7197],[64,3,0.1,"sag",0.003,1e-05,0,0.7166]],"gps":[[32,3,0.0,"degree",0.01,0.0001,4,0.7573],[32,3,0.0,"mean",0.01,0.0,2,0.7496],[32,3,0.2,"degree",0.001,0.0,4,0.7488],[64,2,0.2,"degree",0.001,0.0,2,0.7481],[128,1,0.2,"degree",0.003,0.0001,2,0.7473],[128,2,0.0,"mincut",0.01,0.0001,2,0.7465],[32,1,0.0,"diff",0.01,0.0001,4,0.7465],[64,2,0.0,"sag",0.003,0.0001,2,0.7427],[128,2,0.1,"mincut",0.001,0.0001,2,0.7412],[32,2,0.0,"diff",0.003,0.0,2,0.7412],[32,2,0.1,"mincut",0.001,0.0001,4,0.7396],[32,1,0.2,"sag",0.003,0.0,4,0.7373],[64,4,0.2,"sag",0.001,0.0001,2,0.7343],[32,3,0.2,"mean",0.01,1e-05,2,0.7343],[64,1,0.0,"mincut",0.01,1e-05,4,0.732],[128,3,0.1,"mincut",0.001,0.0001,4,0.7312],[128,4,0.0,"mincut",0.003,0.0,2,0.7304],[128,3,0.5,"mean",0.001,0.0001,2,0.7304],[32,4,0.5,"sag",0.01,1e-05,4,0.7289],[32,1,0.1,"sag",0.01,0.0,4,0.7281],[128,2,0.2,"max",0.001,0.0,2,0.7273],[128,3,0.0,"sag",0.003,0.0001,2,0.7258],[128,1,0.0,"diff",0.003,0.0001,2,0.7243],[64,4,0.0,"add",0.01,1e-05,4,0.7174],[128,3,0.5,"mean",0.01,1e-05,4,0.7081],[32,1,0.5,"max",0.003,1e-05,4,0.7058],[32,1,0.5,"max",0.01,0.0,2,0.702],[128,3,0.5,"degree",0.01,0.0001,4,0.6774],[128,4,0.2,"max",0.01,1e-05,2,0.6022],[128,4,0.5,"mincut",0.01,1e-05,2,0.5568]]}};
+
+/* ===================== small graph glyphs ===================== */
+function gUPFD(g,cx,cy,s=1){ const P=[{x:cx,y:cy}],E_=[];
+  for(let i=0;i<8;i++){ const a=-Math.PI/2+i*Math.PI/4; P.push({x:cx+95*s*Math.cos(a),y:cy+95*s*Math.sin(a)}); E_.push([0,P.length-1]); }
+  [[1,-.25],[1,.25],[3,0],[4,-.2],[6,.2],[7,0]].forEach(([p,o])=>{ const a=-Math.PI/2+(p-1)*Math.PI/4+o; P.push({x:cx+170*s*Math.cos(a),y:cy+170*s*Math.sin(a)}); E_.push([p,P.length-1]); });
+  E_.forEach(([a,b])=>S('line',{x1:P[a].x,y1:P[a].y,x2:P[b].x,y2:P[b].y,stroke:'#6B756F','stroke-width':3*s},g));
+  const N=P.map((p,i)=> i? S('circle',{cx:p.x,cy:p.y,r:15*s,fill:C.blue,stroke:'#fff','stroke-width':2.5},g) : S('rect',{x:p.x-24*s,y:p.y-24*s,width:48*s,height:48*s,rx:9*s,fill:C.red,stroke:'#fff','stroke-width':3},g));
+  return {P,E:E_,N}; }
+const PROT={P:[[-150,-50],[-80,-110],[0,-80],[90,-120],[160,-40],[80,10],[-10,40],[-110,60],[30,120],[140,100]],T:[0,0,1,2,0,1,1,2,0,1],
+  E:[[0,1],[1,2],[2,3],[3,4],[4,5],[5,6],[6,7],[7,8],[8,9],[0,7],[2,6],[5,9],[1,6],[4,9],[6,8]]};
+const SSE=[['helix',C.red],['sheet',C.blue],['turn',C.gold]];
+function gProt(g,cx,cy,s=1){ const P=PROT.P.map(([x,y])=>({x:cx+x*s,y:cy+y*s}));
+  PROT.E.forEach(([a,b])=>S('line',{x1:P[a].x,y1:P[a].y,x2:P[b].x,y2:P[b].y,stroke:'#6B756F','stroke-width':3*s},g));
+  const N=P.map((p,i)=>S('circle',{cx:p.x,cy:p.y,r:18*s,fill:SSE[PROT.T[i]][1],stroke:'#fff','stroke-width':3},g)); return {P,N}; }
+const MOL=(()=>{ const P=[]; for(let i=0;i<6;i++){ const a=Math.PI/6+i*Math.PI/3; P.push([-60+80*Math.cos(a),80*Math.sin(a)]); }
+  P.push([90,-40],[170,0],[170,90],[250,-40]); const E_=[[0,1],[1,2],[2,3],[3,4],[4,5],[5,0],[0,6],[6,7],[7,8],[7,9]];
+  return {P,E:E_,dig:['4','4','4','4','4','4','7','4','1','1']}; })();
+function gMol(g,cx,cy,s=1){ const P=MOL.P.map(([x,y])=>({x:cx+x*s-50*s,y:cy+y*s}));
+  MOL.E.forEach(([a,b])=>S('line',{x1:P[a].x,y1:P[a].y,x2:P[b].x,y2:P[b].y,stroke:'#202824','stroke-width':4*s},g));
+  const N=P.map((p,i)=>{ const gg=S('g',{},g); S('rect',{x:p.x-20*s,y:p.y-20*s,width:40*s,height:40*s,rx:5*s,fill:'#111',stroke:'#fff','stroke-width':2},gg);
+    S('text',{x:p.x,y:p.y+11*s,'text-anchor':'middle','font-size':30*s,'font-weight':700,'font-style':i%2?'italic':'normal',fill:'#fff','font-family':i%3?'Georgia,serif':'Comic Sans MS,cursive',text:MOL.dig[i]},gg); return gg; });
+  return {P,N}; }
+
+/* ===================== engine ===================== */
+const H={}; const slides=[]; let cur=0, step=0;
+const stage=()=>document.getElementById('stage');
+function maxStep(s){ if(s.dataset.steps!==undefined) return +s.dataset.steps; const h=H[s.id]; return h&&h.steps||0; }
+function applyStep(s,n,dir){ s.querySelectorAll('[data-step]').forEach(e=>e.classList.toggle('on',n>=+e.dataset.step));
+  const h=H[s.id]; if(h&&h.step){ try{ h.step.call(h,n,dir,s); }catch(err){ console.error(s.id,err); } } }
+function ensureInit(s){ const h=H[s.id]; if(h&&!h._inited){ h._inited=true; try{ h.init&&h.init.call(h,s); }catch(err){ console.error('init',s.id,err); } } }
+function show(i,n,dir){ i=clamp(i,0,slides.length-1); const prev=slides[cur];
+  if(i!==cur){ prev.classList.remove('active'); prev.classList.toggle('leaving-fwd',dir>0); prev.classList.toggle('leaving-back',dir<0); setTimeout(()=>prev.classList.remove('leaving-fwd','leaving-back'),300); }
+  cur=i; const s=slides[cur]; ensureInit(s); const ms=maxStep(s); step=n==='end'?ms:clamp(n,0,ms);
+  s.classList.add('active'); applyStep(s,step,dir);
+  document.getElementById('counter').textContent=`${cur+1} / ${slides.length}`;
+  document.getElementById('progress').style.width=((cur+1)/slides.length*100)+'%';
+  try{ history.replaceState(null,'','#s'+(cur+1)); }catch(e){} }
+function next(){ const s=slides[cur]; if(step<maxStep(s)){ step++; applyStep(s,step,1); } else if(cur<slides.length-1) show(cur+1,0,1); }
+function prev(){ const s=slides[cur]; if(step>0){ step--; applyStep(s,step,-1); } else if(cur>0) show(cur-1,'end',-1); }
+function toggleFS(){ try{ if(!document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{}); else document.exitFullscreen(); }catch(e){} }
+function fit(){ const W=window.innerWidth, Hh=window.innerHeight; const touch=matchMedia('(pointer: coarse)').matches; document.body.classList.toggle('touch',touch);
+  const ah=touch?Hh-72:Hh; const k=Math.min(W/1920,ah/1080); const st=stage(); st.style.top=(ah/2)+'px'; st.style.transform=`translate(-50%,-50%) scale(${k})`; }
+function goBigPicture(){ let t=-1; for(let i=cur-1;i>=0;i--) if(slides[i].classList.contains('bigpic')){ t=i; break; } if(t<0) t=slides.findIndex(s=>s.classList.contains('bigpic')); show(t,0,t<cur?-1:1); }
+function boot(){
+  document.querySelectorAll('#stage > .slide').forEach(s=>slides.push(s));
+  fit(); window.addEventListener('resize',fit);
+  let start=0; const m=/^#s(\d+)$/.exec(location.hash||''); if(m) start=clamp(+m[1]-1,0,slides.length-1); cur=start; show(start,/[?&]end/.test(location.search)?'end':0,0);
+  document.addEventListener('keydown',e=>{ const help=document.getElementById('help'); const k=e.key;
+    if(!help.hidden&&k!=='Escape'&&k!=='?') return;
+    if(k==='ArrowRight'||k===' '||k==='PageDown'){ e.preventDefault(); if(e.shiftKey) show(cur+1,0,1); else next(); }
+    else if(k==='ArrowLeft'||k==='PageUp'){ e.preventDefault(); if(e.shiftKey) show(cur-1,0,-1); else prev(); }
+    else if(k==='Home'){ e.preventDefault(); show(0,0,-1); } else if(k==='End'){ e.preventDefault(); show(slides.length-1,0,1); }
+    else if(k==='f'||k==='F'){ e.preventDefault(); toggleFS(); }
+    else if((k==='b'||k==='B')&&!e.ctrlKey&&!e.metaKey){ e.preventDefault(); goBigPicture(); }
+    else if(k==='?'||k==='h'||k==='H'){ help.hidden=!help.hidden; } else if(k==='Escape'){ help.hidden=true; } });
+  document.addEventListener('pointerup',e=>{ const c=e.target.closest&&e.target.closest('button'); if(c) setTimeout(()=>c.blur(),0); });
+  let sx=null; document.addEventListener('touchstart',e=>{ sx=e.touches.length===1?e.touches[0].clientX:null; },{passive:true});
+  document.addEventListener('touchend',e=>{ if(sx==null) return; const dx=e.changedTouches[0].clientX-sx; if(Math.abs(dx)>50) dx<0?next():prev(); sx=null; },{passive:true});
+  document.getElementById('bPrev').onclick=prev; document.getElementById('bNext').onclick=next; document.getElementById('bFS').onclick=toggleFS;
+  document.getElementById('bBP').onclick=goBigPicture; document.getElementById('bHelp').onclick=()=>{ const h=document.getElementById('help'); h.hidden=!h.hidden; };
+  document.getElementById('help').onclick=e=>{ if(e.target.id==='help') e.currentTarget.hidden=true; };
+  document.getElementById('mPrev').onclick=prev; document.getElementById('mNext').onclick=next; document.getElementById('mBP').onclick=goBigPicture; }
+
+/* ===================== COVER ===================== */
+H['cover']={ init(s){ const svg=svgOf(s); const xs=[280,876,1472];
+    gMol(svg,xs[0],210,.85); gProt(svg,xs[1],210,1); gUPFD(svg,xs[2],210,.85);
+    DK.forEach((k,i)=>S('text',{x:xs[i],y:410,'text-anchor':'middle',class:'t34 b',fill:D[k].col,text:D[k].name},svg));
+    this.a=S('g',{class:'fade'},svg); MK.forEach((m,i)=>{ const x=470+i*290; S('rect',{x,y:460,width:250,height:72,rx:36,fill:MC[m]},this.a); S('text',{x:x+125,y:507,'text-anchor':'middle',class:'t30 b',fill:'#fff',text:MN[m]},this.a); });
+    this.b=S('g',{class:'fade'},svg); arrowR(this.b,1350,1440,496,C.ink2,5); S('rect',{x:1460,y:456,width:260,height:80,rx:16,fill:C.green},this.b); S('text',{x:1590,y:507,'text-anchor':'middle',class:'t30 b',fill:'#fff',text:'one label / graph'},this.b); },
+  step(n){ vis(this.a,n>=1); vis(this.b,n>=2); } };
+
+/* ===================== BIG PICTURE ===================== */
+const SECS=[ {t:'Shared Pipeline',first:'d-overview',ic:'model'},{t:'FRANKENSTEIN',first:'d-frank',ic:'F'},{t:'PROTEINS',first:'d-prot',ic:'P'},{t:'UPFD',first:'d-upfd',ic:'U'},{t:'Comparison',first:'r-chart',ic:'res'} ];
+const SEC_SUB=['models · pooling · search · tricks','mutagenic molecules','enzyme or not','fake-news cascades','all three side by side'];
+const BPT=[ ['The shared part first, then one self-contained section per dataset.','First: the pipeline that is the same for all three datasets.'],
+  ['Done: models, pooling, search and tricks, identical for every dataset.','First dataset: FRANKENSTEIN molecules.'],
+  ['Done: FRANKENSTEIN.','Next dataset: PROTEINS.'],
+  ['Done: PROTEINS.','Next dataset: UPFD.'],
+  ['Done: all three datasets.','Finally: the three datasets side by side.'] ];
+const ICON={ U:g=>gUPFD(g,0,0,.42), P:g=>gProt(g,0,0,.42), F:g=>gMol(g,10,0,.42),
+  model:g=>{ MK.forEach((m,i)=>{ S('rect',{x:-90,y:-46+i*32,width:180,height:26,rx:13,fill:MC[m]},g); S('text',{x:0,y:-27+i*32,'text-anchor':'middle','font-size':17,'font-weight':800,fill:'#fff',text:MN[m]},g); }); },
+  res:g=>{ [.55,.75,.95].forEach((v,i)=>S('rect',{x:-60+i*44,y:40-v*90,width:32,height:v*90,rx:4,fill:[MC.gcn,MC.gin,MC.gps][i]},g)); S('line',{x1:-70,x2:80,y1:40,y2:40,stroke:C.ink2,'stroke-width':3},g); } };
+function bigPicHook(done){ return { steps: done>=SECS.length?1:2,
+  init(s){ this.svg=S('svg',{class:'abs',style:'left:0;top:0',width:1752,height:848,viewBox:'0 0 1752 848'},s.querySelector('.body')); },
+  step(n){ const svg=this.svg; svg.innerHTML=''; const W=326, G=30, y0=170, CH=360;
+    S('text',{x:876,y:90,'text-anchor':'middle',class:'t34 b ink2',text:'One shared part, then one section per dataset'},svg);
+    SECS.forEach((c,i)=>{ const x0=i*(W+G); const state= i<done?'done':(i===done&&n>=1)?'next':'todo'; const lit=state!=='todo';
+      const g=S('g',{class:'bpc',tabindex:0,role:'button','aria-label':'Jump to '+c.t},svg);
+      S('rect',{class:'ring',x:x0-7,y:y0-7,width:W+14,height:CH+14,rx:24,fill:'none',stroke:'#222','stroke-width':3,'stroke-dasharray':'7 5'},g);
+      S('rect',{x:x0,y:y0,width:W,height:CH,rx:20,fill:state==='next'?'#F1FAF4':'#fff',stroke:lit?C.green:'#D6D9D6','stroke-width':state==='next'?6:lit?4:3},g);
+      S('text',{x:x0+30,y:y0+50,'font-size':40,'font-weight':800,fill:lit?C.green:'#B0B4B0',text:i+1},g);
+      if(state==='next'){ S('rect',{x:x0+W-96,y:y0+20,width:74,height:34,rx:17,fill:C.green},g); S('text',{x:x0+W-59,y:y0+44,'text-anchor':'middle','font-size':21,'font-weight':800,fill:'#fff',text:'next'},g); }
+      if(state==='done'){ const cx=x0+W-38,cy=y0+38; S('circle',{cx,cy,r:22,fill:C.green},g); S('path',{d:`M${cx-10} ${cy} l7 7 l14 -15`,fill:'none',stroke:'#fff','stroke-width':4.5,'stroke-linecap':'round','stroke-linejoin':'round'},g); }
+      const ig=S('g',{transform:`translate(${x0+W/2},${y0+160})`,opacity:lit?1:.35},g); ICON[c.ic](ig);
+      const words=[c.t]; words.forEach((w,j)=>S('text',{x:x0+W/2,y:y0+270+j*36+(words.length===1?14:0),'text-anchor':'middle','font-size':31,'font-weight':800,fill:lit?C.ink:'#A3A7A3',text:(j?'& ':'')+w},g));
+      S('text',{x:x0+W/2,y:y0+CH-22,'text-anchor':'middle','font-size':18,fill:lit?C.ink2:'#B0B4B0',text:SEC_SUB[i]},g);
+      g.addEventListener('click',()=>{ const k=slides.findIndex(s=>s.id===c.first); if(k>=0) show(k,0,1); });
+      g.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); const k=slides.findIndex(s=>s.id===c.first); if(k>=0) show(k,0,1); } });
+      if(i<SECS.length-1) S('path',{d:`M${x0+W+5} ${y0+CH/2-10} l12 10 l-12 10`,fill:'none',stroke:'#C9CDC9','stroke-width':4},svg); });
+    const t=BPT[Math.min(done,BPT.length-1)];
+    fo(svg,0,600,1752,60,`<div style="font-size:30px;color:#55605A;text-align:center">${done>=SECS.length?'Everything covered.':t[0]}</div>`);
+    if(done<SECS.length){ const q=fo(svg,0,660,1752,70,`<div style="font-size:36px;font-weight:700;color:#16803C;text-align:center">${t[1]}</div>`); vis(q,n>=2); }
+    S('text',{x:876,y:820,'text-anchor':'middle','font-size':20,fill:'#9AA09A',text:'Click a card to jump to that step · press B to come back here'},svg); } }; }
+document.querySelectorAll('.bigpic').forEach(s=>{ H[s.id]=bigPicHook(+s.dataset.done); });
+
+/* ===================== 1. DATASETS ===================== */
+H['d-overview']={ init(s){ const svg=svgOf(s); this.c=[];
+    const draw={U:(g,cx)=>gUPFD(g,cx,190,.8),P:(g,cx)=>gProt(g,cx,190,.95),F:(g,cx)=>gMol(g,cx,190,.8)};
+    const what={U:'news cascades on Twitter',P:'protein structure graphs',F:'molecules, atoms drawn as digits'};
+    const maxes={graphs:5464,nodes:58,feat:780};
+    DK.forEach((k,i)=>{ const d=D[k], x0=i*596, cx=x0+278, g=S('g',{class:'fade'},svg);
+      S('rect',{x:x0,y:0,width:556,height:830,rx:24,fill:C.panel},g); S('rect',{x:x0,y:0,width:556,height:10,rx:5,fill:d.col},g);
+      draw[k](g,cx);
+      S('text',{x:cx,y:420,'text-anchor':'middle',class:'t34 b',fill:d.col,text:d.name},g);
+      S('text',{x:cx,y:460,'text-anchor':'middle',class:'t24 mut',text:what[k]},g);
+      S('rect',{x:cx-170,y:485,width:340,height:56,rx:28,fill:'#fff',stroke:C.green,'stroke-width':3},g);
+      S('text',{x:cx,y:523,'text-anchor':'middle',class:'t28 b grn',text:d.task},g);
+      [['graphs',d.graphs,'graphs',v=>v.toLocaleString('en-US')],['avg. nodes',d.nodes,'nodes',v=>v],['node features',d.feat,'feat',v=>v]].forEach(([lab,v,key,f],j)=>{
+        const y=590+j*76; S('text',{x:x0+34,y:y+8,class:'t26 ink2',text:lab},g);
+        S('rect',{x:x0+220,y:y-14,width:220,height:26,rx:6,fill:'#fff'},g); S('rect',{x:x0+220,y:y-14,width:Math.max(6,220*v/maxes[key]),height:26,rx:6,fill:d.col},g);
+        S('text',{x:x0+530,y:y+9,'text-anchor':'end',class:'t28 b ink num',text:f(v)},g); });
+      this.c.push(g); }); },
+  step(n){ this.c.forEach((g,i)=>vis(g,n>=i+1)); } };
+H['d-overview'].steps=3;
+
+function splitBar(g,x,y,w,sp,col){ const tot=sp[0]+sp[1]+sp[2]; let xx=x; const names=['train','val','test'], fills=[col,mix('#FFFFFF',col,.5),'#3A4540'];
+  sp.forEach((v,i)=>{ const ww=w*v/tot; S('rect',{x:xx,y,width:ww-3,height:56,rx:6,fill:fills[i]},g);
+    S('text',{x:xx+ww/2,y:y+37,'text-anchor':'middle',class:'t24 b num',fill:i===1?C.ink:'#fff',text:ww>110?`${names[i]} ${v.toLocaleString('en-US')}`:v.toLocaleString('en-US')},g);
+    if(ww<=110) S('text',{x:xx+ww/2,y:y-12,'text-anchor':'middle',class:'t22 mut',text:names[i]},g); xx+=ww; }); }
+function infoPanel(g,x,y,w,h,title){ S('rect',{x,y,width:w,height:h,rx:20,fill:C.panel},g); S('text',{x:x+30,y:y+48,class:'t30 b ink',text:title},g); }
+
+H['d-upfd']={ init(s){ const svg=svgOf(s); const gr=gUPFD(svg,380,400,1.75);
+    S('text',{x:380,y:410,'text-anchor':'middle',class:'t22 b',fill:'#fff',text:'news'},svg);
+    S('text',{x:380,y:790,'text-anchor':'middle',class:'t26 ink2',text:'root = news article · other nodes = users who retweeted it'},svg);
+    this.a=S('g',{class:'fade'},svg); infoPanel(this.a,820,0,930,240,'Node features: 310 per node');
+    [[300,'spaCy text embedding of the user’s history',C.blue],[10,'profile',C.orange]].forEach(([v,t,c],i)=>{ const x=i?1650:850, w=i?70:790; S('rect',{x,y:90,width:w,height:56,rx:6,fill:c},this.a); S('text',{x:x+w/2,y:127,'text-anchor':'middle',class:'t24 b',fill:'#fff',text:i?'10':'300 dims'},this.a); S('text',{x:i?1685:850,y:186,'text-anchor':i?'middle':'start',class:'t22 ink2',text:t},this.a); });
+    this.b=S('g',{class:'fade'},svg); infoPanel(this.b,820,280,930,200,'Label: fake or real news');
+    [['fake',C.red],['real',C.green]].forEach(([t,c],i)=>{ S('rect',{x:860+i*230,y:360,width:200,height:64,rx:32,fill:c},this.b); S('text',{x:960+i*230,y:403,'text-anchor':'middle',class:'t30 b',fill:'#fff',text:t},this.b); });
+    S('text',{x:1340,y:402,class:'t26 ink2',text:'balanced: majority = 50.1%'},this.b);
+    this.c=S('g',{class:'fade'},svg); infoPanel(this.c,820,520,930,190,'Split: standard split given by PyG');
+    S('text',{x:850,y:630,class:'t26 ink',text:'train / validation / test exactly as the PyG dataset provides them'},this.c); S('text',{x:850,y:672,class:'t26 ink2',text:'avg. 58 nodes per cascade'},this.c); },
+  step(n){ vis(this.a,n>=1); vis(this.b,n>=2); vis(this.c,n>=3); } };
+
+H['d-prot']={ init(s){ const svg=svgOf(s); gProt(svg,380,380,2);
+    SSE.forEach(([t,c],i)=>{ S('circle',{cx:120+i*200,cy:770,r:16,fill:c},svg); S('text',{x:146+i*200,y:779,class:'t26 ink',text:t},svg); });
+    S('text',{x:400,y:820,'text-anchor':'middle',class:'t22 mut',text:'node = secondary-structure element · edge = close in sequence or space'},svg);
+    this.a=S('g',{class:'fade'},svg); infoPanel(this.a,820,0,930,240,'Node features: 4 per node');
+    ['helix','sheet','turn'].forEach((t,i)=>{ S('rect',{x:850+i*150,y:90,width:140,height:56,rx:6,fill:SSE[i][1]},this.a); S('text',{x:920+i*150,y:127,'text-anchor':'middle',class:'t24 b',fill:'#fff',text:t},this.a); });
+    S('rect',{x:1310,y:90,width:180,height:56,rx:6,fill:C.ink2},this.a); S('text',{x:1400,y:127,'text-anchor':'middle',class:'t24 b',fill:'#fff',text:'length'},this.a);
+    S('text',{x:850,y:190,class:'t22 ink2',text:'one-hot SSE type (3)  +  number of amino acids (1)'},this.a);
+    this.b=S('g',{class:'fade'},svg); infoPanel(this.b,820,280,930,200,'Label: enzyme or not');
+    S('rect',{x:860,y:360,width:550*663/1113,height:64,rx:10,fill:C.teal},this.b); S('rect',{x:863+550*663/1113,y:360,width:550*450/1113,height:64,rx:10,fill:mix('#FFFFFF',C.teal,.45)},this.b);
+    S('text',{x:870,y:402,class:'t24 b',fill:'#fff',text:'enzyme 663'},this.b); S('text',{x:880+550*663/1113,y:402,class:'t24 b ink',text:'non 450'},this.b);
+    S('text',{x:1440,y:402,class:'t24 ink2',text:'majority 59.8%'},this.b);
+    this.c=S('g',{class:'fade'},svg); infoPanel(this.c,820,520,930,190,'Split: standard split given by PyG');
+    S('text',{x:850,y:630,class:'t26 ink',text:'smallest dataset: 1,113 proteins in total'},this.c); S('text',{x:850,y:672,class:'t26',fill:C.red,text:'one test graph = 0.9 points → differences < 2 points are noise'},this.c); },
+  step(n){ vis(this.a,n>=1); vis(this.b,n>=2); vis(this.c,n>=3); } };
+
+H['d-frank']={ init(s){ const svg=svgOf(s); gMol(svg,400,380,1.7);
+    S('text',{x:380,y:790,'text-anchor':'middle',class:'t26 ink2',text:'each element is a digit class, each atom a different handwriting'},svg);
+    this.a=S('g',{class:'fade'},svg); infoPanel(this.a,820,0,930,240,'Node features: 780 pixels per atom');
+    const r=seeded(9); for(let i=0;i<14;i++) for(let j=0;j<14;j++){ const d=Math.hypot(i-6.5,j-6.5); const ring=Math.abs(d-4.2)<1.4&&!(j>8&&i<6); S('rect',{x:860+j*9,y:80+i*9,width:8,height:8,fill:ring?'#111':'#EEE'},this.a); }
+    S('text',{x:1010,y:130,class:'t26 ink',text:'an MNIST image = 28 × 28 = 784 pixels'},this.a); S('text',{x:1010,y:172,class:'t26 ink2',text:'the file stores 780 (last 4 are always black)'},this.a);
+    S('text',{x:1010,y:214,class:'t24 mut',text:'23,562 different images for 73,283 atoms'},this.a);
+    this.b=S('g',{class:'fade'},svg); infoPanel(this.b,820,280,930,200,'Label: mutagenic or not');
+    S('rect',{x:860,y:360,width:550*2401/4337,height:64,rx:10,fill:C.purple},this.b); S('rect',{x:863+550*2401/4337,y:360,width:550*1936/4337,height:64,rx:10,fill:mix('#FFFFFF',C.purple,.45)},this.b);
+    S('text',{x:870,y:402,class:'t24 b',fill:'#fff',text:'mutagen 2,401'},this.b); S('text',{x:880+550*2401/4337,y:402,class:'t24 b ink',text:'not 1,936'},this.b);
+    S('text',{x:1440,y:402,class:'t24 ink2',text:'majority 55.3%'},this.b);
+    this.c=S('g',{class:'fade'},svg); infoPanel(this.c,820,520,930,190,'Split: standard split given by PyG');
+    S('text',{x:850,y:630,class:'t26 ink',text:'small molecules: 16.9 atoms, 17.9 bonds on average'},this.c); S('text',{x:850,y:672,class:'t26 ink2',text:'one test graph = 0.23 points'},this.c); },
+  step(n){ vis(this.a,n>=1); vis(this.b,n>=2); vis(this.c,n>=3); } };
+
+/* ===================== 2. MODELS ===================== */
+H['m-mp']={ mode:0, v:0,
+  init(s){ const svg=svgOf(s), self=this; this.svg=svg;
+    this.P=[{x:330,y:430},{x:180,y:300},{x:200,y:560},{x:470,y:600},{x:500,y:250},{x:690,y:330},{x:660,y:620},{x:120,y:740}];
+    this.E=[[0,1],[0,2],[0,3],[0,4],[4,5],[3,6],[5,6],[2,7],[1,2]];
+    this.attn=S('g',{},svg); this.eg=S('g',{},svg); this.ng=S('g',{},svg); this.msg=S('g',{},svg); this.card=S('g',{},svg);
+    this.E.forEach(([a,b])=>S('line',{x1:this.P[a].x,y1:this.P[a].y,x2:this.P[b].x,y2:this.P[b].y,class:'edge'},this.eg));
+    this.N=this.P.map((p,i)=>{ const c=S('circle',{cx:p.x,cy:p.y,r:34,fill:PAL[i%PAL.length],class:'node-c',style:'cursor:pointer'},this.ng); c.onclick=()=>{ self.v=i; self.draw(true); }; return c; });
+    const w=E('div',{class:'abs',style:'left:0;top:0'},s.querySelector('.body')); this.sg=seg(w,MK.map(m=>MN[m]),0,i=>{ self.mode=i; self.draw(true); }); },
+  draw(anim){ const P=this.P, v=this.v, m=MK[this.mode]; const nb=this.E.filter(e=>e[0]===v||e[1]===v).map(e=>e[0]===v?e[1]:e[0]);
+    const deg=i=>this.E.filter(e=>e[0]===i||e[1]===i).length+1;
+    this.N.forEach((c,i)=>{ c.setAttribute('stroke',i===v?C.green:'#fff'); c.setAttribute('stroke-width',i===v?9:3); });
+    this.attn.innerHTML=''; if(m==='gps') P.forEach((p,i)=>{ if(i!==v) S('line',{x1:p.x,y1:p.y,x2:P[v].x,y2:P[v].y,stroke:C.red,'stroke-width':3,'stroke-dasharray':'8 8',opacity:.55},this.attn); });
+    this.msg.innerHTML=''; if(anim){ const srcs=m==='gps'?P.map((_,i)=>i).filter(i=>i!==v):nb;
+      srcs.forEach(i=>{ const local=nb.includes(i); const r= m==='gcn'? 22/Math.sqrt(deg(i)*deg(v))*2.2 : 13; const d=S('circle',{r:clamp(r,6,16),fill:local?C.purple:C.red},this.msg);
+        tween(600,k=>{ d.setAttribute('cx',lerp(P[i].x,P[v].x,k)); d.setAttribute('cy',lerp(P[i].y,P[v].y,k)); },()=>d.remove()); }); }
+    const g=this.card; g.innerHTML=''; const x0=870;
+    const info={ gcn:['GCN⁺','degree-normalised mean','h′ᵥ = Σ<sub>u ∈ N(v) ∪ {v}</sub> h<sub>u</sub> W / √(d̂<sub>u</sub> d̂<sub>v</sub>)',['messages from busy nodes are scaled down','cheapest, least expressive','cannot count neighbours exactly']],
+      gin:['GIN⁺','sum, then an MLP','h′ᵥ = MLP( (1 + ε) h<sub>v</sub> + Σ<sub>u ∈ N(v)</sub> h<sub>u</sub> )',['every neighbour counts fully','as expressive as the 1-WL test','sees only bonded neighbours per layer']],
+      gps:['GraphGPS','local GIN + global attention','h′ = GIN(h) + Attention(h)   (each with residual + BN)',['dashed red: v also attends to every node','reaches the whole graph in one layer','attention ignores edges → needs positional encodings']] }[m];
+    S('rect',{x:x0,y:60,width:880,height:770,rx:24,fill:C.panel},g); S('rect',{x:x0,y:60,width:12,height:770,rx:6,fill:MC[m]},g);
+    S('text',{x:x0+50,y:140,class:'t40 b',fill:MC[m],text:info[0]},g); S('text',{x:x0+50,y:190,class:'t30 ink2',text:info[1]},g);
+    fo(g,x0+30,220,830,120,`<div class="fm" style="font-size:31px">${info[2]}</div>`,'', 'flex-start');
+    info[3].forEach((t,i)=>{ S('circle',{cx:x0+66,cy:410+i*90,r:9,fill:MC[m]},g); S('text',{x:x0+92,y:420+i*90,class:'t30 ink',text:t},g); });
+    S('text',{x:x0+50,y:780,class:'t24 mut',text:m==='gps'?'purple = local messages · red = attention':'purple dots = messages arriving at v'},g); },
+  step(n,dir){ this.mode=Math.max(0,n-1); this.sg.set(this.mode); this.draw(dir!==0); } };
+
+H['m-gps']={ init(s){ const svg=svgOf(s); const g=S('g',{},svg);
+    box(g,640,740,470,72,'h  (one vector per node)','#F4D3D8');
+    this.L=S('g',{class:'fade'},svg); this.R=S('g',{class:'fade'},svg); this.M=S('g',{class:'fade'},svg);
+    S('path',{d:'M760 740 V 690 H 420 V 660',fill:'none',stroke:C.ink,'stroke-width':4},this.L); box(this.L,200,560,440,96,'Local: GINConv over edges','#D4EBCF'); arrowU(this.L,420,560,470); box(this.L,200,400,440,70,'dropout · + h · BatchNorm','#fff');
+    S('text',{x:420,y:540-0,class:'t22 mut','text-anchor':'middle',text:''},this.L); S('text',{x:200,y:735,class:'t24 ink2',text:'only bonded neighbours'},this.L);
+    S('path',{d:'M990 740 V 690 H 1330 V 660',fill:'none',stroke:C.ink,'stroke-width':4},this.R); box(this.R,1110,560,440,96,'Global: multi-head attention','#F6D9BE'); arrowU(this.R,1330,560,470); box(this.R,1110,400,440,70,'dropout · + h · BatchNorm','#fff');
+    S('text',{x:1550,y:735,'text-anchor':'end',class:'t24 ink2',text:'every node attends to every node'},this.R);
+    S('path',{d:'M420 400 V 330 H 840',fill:'none',stroke:C.ink,'stroke-width':4},this.M); S('path',{d:'M1330 400 V 330 H 912',fill:'none',stroke:C.ink,'stroke-width':4},this.M);
+    S('circle',{cx:876,cy:330,r:36,fill:'#fff',stroke:C.ink,'stroke-width':4},this.M); S('text',{x:876,y:346,'text-anchor':'middle',class:'t40 b ink',text:'+'},this.M);
+    arrowU(this.M,876,294,220); box(this.M,620,150,512,70,'FFN · + skip · BatchNorm','#CFE3F3'); arrowU(this.M,876,150,70); box(this.M,700,0,352,70,'h′  →  next layer','#F4D3D8');
+    fo(this.M,1180,40,560,260,`<div style="font-size:26px;line-height:1.45;color:#4A5650"><b style="color:#17201B">Why it costs more</b><br>attention needs every graph padded to a square (to_dense_batch) → n² pairs per graph<br><b style="color:#17201B">Why PE matters</b><br>attention alone sees a bag of nodes</div>`,'','flex-start'); },
+  step(n){ vis(this.L,n>=1); vis(this.R,n>=2); vis(this.M,n>=3); } };
+
+H['m-block']={ init(s){ const svg=svgOf(s); const g=S('g',{},svg); this.hl={};
+    const pe=S('g',{},g); this.hl.pe=pe;
+    box(g,0,520,240,80,'node features x','#F4D3D8',26); box(pe,0,660,240,80,'RW-PE p (16)','#E5DCF3',26);
+    S('path',{d:'M240 560 H 300 M240 700 H 270 V 560',fill:'none',stroke:C.ink,'stroke-width':4},g); arrowR(g,270,330,560,C.ink,4);
+    box(g,340,520,170,80,'Linear','#fff',26); arrowR(g,510,560,560,C.ink,4);
+    S('rect',{x:570,y:110,width:640,height:680,rx:26,fill:'#EEF0EF',stroke:'#3A4540','stroke-width':3},g); S('text',{x:600,y:155,class:'t28 b ink2',text:'× L layers'},g);
+    const steps=[['conv','message passing (GCN / GIN / GPS)','#D4EBCF',null],['norm','BatchNorm','#fff','norm'],['act','ReLU','#fff',null],['drop','Dropout','#fff','drop'],['res','+ residual (h before the layer)','#fff','res'],['ffn','FFN: Linear → ReLU → Linear, + skip, BN','#CFE3F3','ffn']];
+    steps.forEach(([k,t,f,hk],i)=>{ const y=700-i*100; const bg=S('g',{},g); box(bg,610,y,560,70,t,f,null,25); if(hk) this.hl[hk]=bg; if(i<5) arrowU(g,890,y,y-30,C.ink,3); });
+    S('path',{d:'M590 735 V 300 H 606',fill:'none',stroke:C.green,'stroke-width':4,'stroke-dasharray':'8 6'},g);
+    arrowR(g,1210,1270,215,C.ink,4); box(g,1280,175,190,80,'Readout','#F6D9BE',26); arrowR(g,1470,1530,215,C.ink,4); box(g,1540,175,200,80,'MLP → class','#fff',26);
+    const L=[['norm','1  BatchNorm','stabilises the scale of every feature'],['drop','2  Dropout','randomly zeroes features while training'],['res','3  Residual','adds the input back: h + layer(h)'],['ffn','4  FFN','a 2-layer MLP on every node'],['pe','5  Positional encoding','random-walk return probabilities, 16 steps']];
+    this.leg=L.map(([k,t,d],i)=>{ const lg=S('g',{class:'fade'},svg); const y=330+i*100; S('text',{x:1290,y,class:'t30 b grn',text:t},lg); S('text',{x:1290,y:y+36,class:'t24 ink2',text:d},lg); return {lg,k}; }); },
+  step(n){ this.leg.forEach((o,i)=>{ vis(o.lg,n>=i+1); const r=this.hl[o.k].querySelector('rect'); r.setAttribute('stroke',n===i+1?C.green:'#3A4540'); r.setAttribute('stroke-width',n===i+1?8:3); }); } };
+
+/* ===================== 3. POOLING ===================== */
+H['p-flat']={ init(s){ const svg=svgOf(s); const V=[[2,0],[1,3],[0,1],[3,1]]; const P=[{x:130,y:260},{x:330,y:160},{x:330,y:440},{x:130,y:520}];
+    [[0,1],[1,2],[2,3],[3,0],[0,2]].forEach(([a,b])=>S('line',{x1:P[a].x,y1:P[a].y,x2:P[b].x,y2:P[b].y,class:'edge'},svg));
+    P.forEach((p,i)=>{ S('circle',{cx:p.x,cy:p.y,r:40,fill:PAL[i],class:'node-c'},svg); S('text',{x:p.x,y:p.y+12,'text-anchor':'middle',class:'t30 b',fill:'#fff',text:i+1},svg); });
+    V.forEach((v,i)=>{ const x=500+i*120; S('text',{x:x+50,y:120,'text-anchor':'middle',class:'t28 b',fill:PAL[i],text:'h'+(i+1)},svg); v.forEach((a,j)=>{ S('rect',{x,y:150+j*120,width:100,height:100,rx:10,fill:mix('#FFFFFF',PAL[i],.25)},svg); S('text',{x:x+50,y:215+j*120,'text-anchor':'middle',class:'b ink num','font-size':46,text:a},svg); }); });
+    const res=[['sum',[6,5],'keeps the size of the graph',C.blue],['mean',[1.5,1.25],'normalises by the number of nodes',C.orange],['max',[3,3],'strongest value per dimension',C.purple]];
+    this.r=res.map(([nm,v,t,c],k)=>{ const g=S('g',{class:'fade'},svg); const x=1060+k*240; S('text',{x:x+90,y:120,'text-anchor':'middle',class:'t34 b',fill:c,text:nm},g);
+      v.forEach((a,j)=>{ S('rect',{x,y:150+j*120,width:180,height:100,rx:10,fill:mix('#FFFFFF',c,.25),stroke:c,'stroke-width':3},g); S('text',{x:x+90,y:215+j*120,'text-anchor':'middle',class:'b num','font-size':46,fill:c,text:a},g); });
+      fo(g,x-20,400,220,120,`<div style="font-size:24px;text-align:center;color:#4A5650">${t}</div>`); return g; });
+    this.n=fo(svg,0,620,1752,150,'<div class="say say-c">all three are <em>permutation-invariant</em>: renumbering the nodes cannot change the graph vector<br><span style="font-size:28px;color:#4A5650">checked in every notebook: max change after shuffling ≤ 5 × 10⁻⁷</span></div>'); },
+  step(n){ this.r.forEach((g,i)=>vis(g,n>=i+1)); vis(this.n,n>=3); } };
+
+H['p-hier']={ init(s){ const svg=svgOf(s); this.p=[];
+    const P=[[-150,-110],[-60,-160],[30,-110],[-110,-20],[0,-20],[100,-40],[-60,70],[50,80],[150,50]].map(([x,y])=>({x,y})); const E_=[[0,1],[1,2],[0,3],[3,4],[2,4],[4,5],[3,6],[6,7],[4,7],[7,8],[5,8]];
+    const drawG=(g,cx,cy,col)=>{ const Q=P.map(p=>({x:cx+p.x,y:cy+p.y})); E_.forEach(([a,b])=>S('line',{x1:Q[a].x,y1:Q[a].y,x2:Q[b].x,y2:Q[b].y,stroke:'#6B756F','stroke-width':3},g)); return Q.map((q,i)=>S('circle',{cx:q.x,cy:q.y,r:22,fill:col(i),stroke:'#fff','stroke-width':3},g)); };
+    const panel=(i,title,sub,draw,lines)=>{ const x0=i*596,g=S('g',{class:'fade'},svg); S('rect',{x:x0,y:0,width:556,height:830,rx:24,fill:C.panel},g);
+      S('text',{x:x0+278,y:56,'text-anchor':'middle',class:'t34 b ink',text:title},g); S('text',{x:x0+278,y:96,'text-anchor':'middle',class:'t26 b',fill:C.green,text:sub},g);
+      draw(g,x0+278); fo(g,x0+24,560,508,250,`<div style="font-size:25px;line-height:1.5;color:#4A5650">${lines}</div>`,'','flex-start'); this.p.push(g); };
+    const sc=[.9,.2,.7,.4,.95,.1,.3,.8,.55];
+    panel(0,'SAGPool','select nodes',(g,cx)=>{ const keep=new Set([0,2,4,7,8]); drawG(g,cx,330,i=>keep.has(i)?mix('#FFFFFF',C.green,sc[i]):'#fff').forEach((c,i)=>{ if(!keep.has(i)){ c.setAttribute('stroke','#B5BEB8'); c.setAttribute('stroke-dasharray','5 4'); c.setAttribute('opacity',.5); } else c.setAttribute('stroke',C.green); }); },
+      '1. a GCN gives every node a score<br>2. keep the top 50% of nodes<br>3. scale them by tanh(score)<br>4. read out mean ‖ max');
+    panel(1,'DiffPool','merge into clusters',(g,cx)=>{ const cl=[0,0,0,1,1,2,1,1,2]; drawG(g,cx,330,i=>[C.blue,C.orange,C.purple][cl[i]]); },
+      '1. a GNN gives a soft assignment S (n × k)<br>2. pooled features H′ = SᵀZ<br>3. pooled edges A′ = SᵀAS<br>4. one more graph conv, then average');
+    panel(2,'MinCutPool','merge along cuts',(g,cx)=>{ const cl=[0,0,0,0,1,1,2,2,2]; drawG(g,cx,330,i=>[C.blue,C.orange,C.purple][cl[i]]); },
+      'same S as DiffPool, but trained with a min-cut loss: clusters follow sparse cuts in the graph<br>+ self-loops so isolated atoms work'); },
+  step(n){ this.p.forEach((g,i)=>vis(g,n>=i+1)); } };
+
+/* ===================== 4. HYPERPARAMETERS ===================== */
+H['h-space']={ init(s){ const svg=svgOf(s); const rows=[['hidden width',['32','64','128']],['layers',['1','2','3','4']],['dropout',['0','0.1','0.2','0.5']],['readout',['mean','max','sum','role','SAG','Diff','MinCut']],['learning rate',['1e-3','3e-3','1e-2']],['weight decay',['0','1e-5','1e-4']],['heads (GPS only)',['2','4']]];
+    rows.forEach(([t,v],i)=>{ const y=40+i*92; S('text',{x:0,y:y+38,class:'t28 b ink',text:t},svg); let x=260; v.forEach(c=>{ const w=Math.max(70,c.length*17+30); S('rect',{x,y,width:w,height:56,rx:28,fill:i===6?mix('#FFFFFF',C.red,.2):C.lgreen,stroke:i===6?C.red:C.green,'stroke-width':2},svg); S('text',{x:x+w/2,y:y+37,'text-anchor':'middle',class:'t24 b ink',text:c},svg); x+=w+12; }); });
+    S('text',{x:0,y:740,class:'t28 ink2',text:'3 × 4 × 4 × 7 × 3 × 3 = 3,024 combinations  (× 2 heads = 6,048 for GraphGPS)'},svg);
+    this.grid=S('g',{class:'fade'},svg); const r=seeded(0); const pick=new Set(); while(pick.size<30) pick.add(Math.floor(r()*3024));
+    for(let i=0;i<3024;i++){ const c=i%56, rr=Math.floor(i/56); S('rect',{x:1120+c*11,y:40+rr*11,width:9,height:9,fill:pick.has(i)?C.green:'#E3E8E4'},this.grid); }
+    S('text',{x:1428,y:660,'text-anchor':'middle',class:'t28 b grn',text:'30 random configurations'},this.grid);
+    this.c=S('g',{class:'fade'},svg); fo(this.c,1100,680,652,150,'<div style="font-size:26px;line-height:1.45;color:#17201B">each × 3 seeds = <b>90 trainings</b> per model and dataset<br>ranked by <b>mean validation accuracy</b></div>','','flex-start'); },
+  step(n){ vis(this.grid,n>=1); vis(this.c,n>=2); } };
+H['h-space'].steps=3;
+
+H['h-protocol']={ init(s){ const svg=svgOf(s); const lane=(y,t,seeds,col,note)=>{ const g=S('g',{class:'fade'},svg); S('text',{x:0,y:y+40,class:'t30 b',fill:col,text:t},g);
+      seeds.forEach((sd,i)=>{ S('rect',{x:300+i*86,y,width:76,height:60,rx:10,fill:col},g); S('text',{x:338+i*86,y:y+40,'text-anchor':'middle',class:'t26 b',fill:'#fff',text:sd},g); });
+      S('text',{x:300,y:y+100,class:'t24 ink2',text:note},g); return g; };
+    this.l=[lane(20,'Search',[0,1,2],C.blue,'each of the 30 configurations, 3 seeds → pick the best mean validation accuracy'),
+      lane(200,'Final test',[100,101,102,103,104,105,106,107,108,109],C.green,'fresh seeds the search never saw → report mean ± std on the test split'),
+      lane(380,'Ablations',[100,101,102,103,104],C.purple,'tuned model with one switch changed · sweeps of depth and dropout use 100–102')];
+    this.t=S('g',{class:'fade'},svg); S('rect',{x:0,y:560,width:1752,height:250,rx:22,fill:C.panel},this.t);
+    [['Adam','optimizer'],['≤ 200','epochs'],['30','early-stop patience on val. accuracy'],['64','batch size'],['5','gradient-norm clip'],['T4','Kaggle GPU']].forEach(([v,t],i)=>{ const x=40+i*285; S('text',{x,y:660,class:'b grn',style:'font-size:52px',text:v},this.t); fo(this.t,x,690,260,90,`<div style="font-size:24px;color:#4A5650">${t}</div>`,'','flex-start'); }); },
+  step(n){ this.l.forEach((g,i)=>vis(g,n>=i+1)); vis(this.t,n>=3); } };
+
+
+/* ===================== 5. TRICKS & ABLATION ===================== */
+H['t-tricks']={ init(s){ const svg=svgOf(s); this.c=[];
+    const card=(i,title,sw,draw,txt)=>{ const x0=i*352, g=S('g',{class:'fade'},svg); S('rect',{x:x0,y:0,width:328,height:830,rx:22,fill:C.panel},g);
+      S('text',{x:x0+164,y:56,'text-anchor':'middle',class:'t30 b ink',text:title},g);
+      S('rect',{x:x0+94,y:76,width:140,height:40,rx:20,fill:'#fff',stroke:C.green,'stroke-width':2},g); S('text',{x:x0+164,y:104,'text-anchor':'middle',class:'t22 b grn','font-family':'var(--mono)',text:sw},g);
+      const dg=S('g',{transform:`translate(${x0+164},330)`},g); draw(dg); fo(g,x0+20,520,288,290,`<div style="font-size:25px;line-height:1.45;color:#17201B">${txt}</div>`,'','flex-start'); this.c.push(g); };
+    card(0,'BatchNorm','norm',g=>{ for(let i=0;i<9;i++){ const h=Math.exp(-Math.pow((i-6)/1.6,2))*120; S('rect',{x:-130+i*14,y:-h-40,width:12,height:h,fill:'#E2A86A'},g); const h2=Math.exp(-Math.pow((i-4)/1.6,2))*120; S('rect',{x:-130+i*14+130,y:-h2+130,width:12,height:h2,fill:C.green},g); } arrowR(g,-40,40,40,C.ink2,3); },
+      'each feature rescaled to mean 0, std 1 across the batch, then a learned scale and shift');
+    card(1,'Dropout','dropout',g=>{ [.8,.3,.6,.9,.2,.7,.5,.4].forEach((v,i)=>{ const d=[2,5].includes(i); S('rect',{x:-120+(i%4)*62,y:-90+Math.floor(i/4)*80,width:54,height:66,rx:8,fill:d?'#fff':mix('#FFFFFF',C.purple,.2+.75*v),stroke:d?C.red:'none','stroke-width':3,'stroke-dasharray':'6 4'},g); if(d) S('line',{x1:-114+(i%4)*62,y1:-84+Math.floor(i/4)*80,x2:-72+(i%4)*62,y2:-30+Math.floor(i/4)*80,stroke:C.red,'stroke-width':3},g); }); },
+      'zero a random fraction p of features while training; searched p ∈ {0, 0.1, 0.2, 0.5}');
+    card(2,'Residual','res',g=>{ S('rect',{x:-60,y:-40,width:120,height:60,rx:10,fill:mix('#FFFFFF',C.purple,.25),stroke:C.purple,'stroke-width':3},g); S('text',{x:0,y:-1,'text-anchor':'middle',class:'t24 b ink',text:'layer'},g);
+        arrowU(g,0,120,20,C.ink,3); arrowU(g,0,-40,-110,C.ink,3); S('path',{d:'M0 100 H -110 V -130 H -14',fill:'none',stroke:C.green,'stroke-width':5},g); S('circle',{cx:0,cy:-130,r:16,fill:'#fff',stroke:C.ink,'stroke-width':3},g); S('text',{x:0,y:-122,'text-anchor':'middle',class:'t24 b ink',text:'+'},g); },
+      'add the input back: h + layer(h); keeps deep stacks from smoothing every node into the same vector');
+    card(3,'FFN','ffn',g=>{ const L=[[-100,[-60,0,60]],[0,[-90,-30,30,90]],[100,[-60,0,60]]]; for(let a=0;a<2;a++) L[a][1].forEach(y1=>L[a+1][1].forEach(y2=>S('line',{x1:L[a][0],y1,x2:L[a+1][0],y2,stroke:'#C6CCC8','stroke-width':2},g)));
+        L.forEach(([x,ys],a)=>ys.forEach(y=>S('circle',{cx:x,cy:y,r:14,fill:a===1?C.purple:C.blue},g))); },
+      'a 2-layer MLP (width 2× hidden) applied to every node after the conv, with its own skip and BN');
+    card(4,'Positional enc.','pe',g=>{ const P=[]; for(let i=0;i<5;i++){ const a=-Math.PI/2+i*2*Math.PI/5; P.push([-60+55*Math.cos(a),-40+55*Math.sin(a)]); } P.forEach((p,i)=>{ const q=P[(i+1)%5]; S('line',{x1:p[0],y1:p[1],x2:q[0],y2:q[1],stroke:'#6B756F','stroke-width':3},g); });
+        P.forEach((p,i)=>S('circle',{cx:p[0],cy:p[1],r:12,fill:i?C.blue:C.purple},g)); [0,.42,.05,.29,.04,.23].forEach((v,i)=>S('rect',{x:30+i*18,y:60-v*200,width:14,height:v*200,fill:C.purple},g)); },
+      '16 random-walk return probabilities per node, concatenated to its features: tells the model where a node sits'); },
+  step(n){ this.c.forEach((g,i)=>vis(g,n>=i+1)); } };
+
+const ABK=[['norm','no BatchNorm',1],['drop','no dropout',2],['res','no residual',3],['ffn','no FFN',4],['pe','no positional enc.',5],['attn','no attention',6],['local','no local MPNN',7],['off','all tricks off',8]];
+H['t-heat']={ init(s){ const svg=svgOf(s); const rows=[['norm','no BatchNorm',1],['drop','no dropout',2],['res','no residual',3],['ffn','no FFN',4],['pe','no positional enc.',5],['off','all tricks off',8]];
+    const x0=300, cw=158, ch=88, y0=110; DK.forEach((k,di)=>{ S('rect',{x:x0+di*3*cw+4,y:10,width:3*cw-8,height:40,rx:8,fill:D[k].col},svg); S('text',{x:x0+di*3*cw+1.5*cw,y:39,'text-anchor':'middle',class:'t24 b',fill:'#fff',text:D[k].short},svg);
+      MK.forEach((m,mi)=>S('text',{x:x0+(di*3+mi)*cw+cw/2,y:88,'text-anchor':'middle',class:'t24 b',fill:MC[m],text:MN[m]},svg)); });
+    this.cells=[]; rows.forEach(([key,lab,i],r)=>{ const y=y0+r*ch; S('text',{x:x0-16,y:y+ch/2+9,'text-anchor':'end',class:'t26 b ink',text:lab},svg);
+      DK.forEach((k,di)=>MK.forEach((m,mi)=>{ const v=ABL[k][m][i], x=x0+(di*3+mi)*cw; if(v==null){ S('rect',{x:x+3,y:y+3,width:cw-6,height:ch-6,rx:8,fill:'#F6F7F6'},svg); S('text',{x:x+cw/2,y:y+ch/2+9,'text-anchor':'middle',class:'t24 mut',text:'n/a'},svg); return; }
+        const d=(v-ABL[k][m][0])*100, t=clamp(Math.abs(d)/8,0,1); const f=d<0?mix('#F7F7F7','#B2182B',t):mix('#F7F7F7','#2166AC',t);
+        const rc=S('rect',{x:x+3,y:y+3,width:cw-6,height:ch-6,rx:8,fill:f},svg); tip(rc,`${D[k].short} · ${MN[m]} · ${lab}: ${fmt(v,4)} (${pts(d/100)} pts)`);
+        S('text',{x:x+cw/2,y:y+ch/2+10,'text-anchor':'middle',class:'t28 b num',fill:t>.55?'#fff':C.ink,text:pts(d/100)},svg); this.cells.push({rc,key,k,m,d}); })); });
+    [['#B2182B','removing it hurts'],['#2166AC','removing it helps']].forEach(([c,t],i)=>{ S('rect',{x:x0+i*330,y:660,width:30,height:30,rx:6,fill:c},svg); S('text',{x:x0+40+i*330,y:684,class:'t24 ink',text:t},svg); });
+    this.n=fo(svg,0,710,1752,130,'<div style="font-size:28px;line-height:1.5;color:#17201B;text-align:center"><b>As a group</b> the tricks matter: all off costs up to 20.6 pts · <b>GraphGPS</b> cannot train without BatchNorm on UPFD (−41.9)<br><b>FRANKENSTEIN</b> needs PE (−3 to −6) and residuals (−2 to −2.5) · on PROTEINS, BatchNorm and the FFN can even hurt GIN⁺</div>'); },
+  step(n){ vis(this.n,n>=1); this.cells.forEach(c=>{ const key=(c.key==='off')||(c.k==='U'&&c.m==='gps'&&c.key==='norm')||(c.k==='F'&&(c.key==='pe'||c.key==='res'))||(c.k==='P'&&c.m==='gin'&&(c.key==='norm'||c.key==='ffn'));
+      c.rc.setAttribute('stroke',n>=2&&key?C.ink:'none'); c.rc.setAttribute('stroke-width',4); }); } };
+H['t-heat'].steps=2;
+
+/* ===================== 6. RESULTS ===================== */
+H['r-chart']={ init(s){ const svg=svgOf(s); this.p=[];
+    DK.forEach((k,di)=>{ const g=S('g',{class:'fade'},svg), x0=di*596; const dom={U:[.96,.98],P:[.72,.80],F:[.69,.76]}[k]; const lo=dom[0],hi=dom[1];
+      const cx=mi=>x0+100+450*(mi+.5)/3;
+      const ax=mplAx(g,{x:x0+100,y:70,w:450,h:590,xd:[0,1],yd:[lo,hi],yt:ticks(lo,hi,6),yfmt:t=>fmt(t,hi-lo<.05?3:2),grid:'y',
+        xcat:MK.map((m,mi)=>[cx(mi),MN[m],MC[m],'t24 b']),title:D[k].short,tcol:D[k].col,tcls:'t30 b',tlo:22,ylabel:di===0?'test accuracy (mean ± std, 10 seeds)':'',ylo:86});
+      const top=MK.reduce((a,m)=>R[k][m].t[0]>R[k][a].t[0]?m:a,'gcn'); const sy=ax.sy;
+      MK.forEach((m,mi)=>{ const x=cx(mi), r=R[k][m], v=r.t[0], sd=r.t[1];
+        S('line',{x1:x,x2:x,y1:sy(v-sd),y2:sy(v+sd),stroke:MC[m],'stroke-width':3},g); [v-sd,v+sd].forEach(t=>S('line',{x1:x-14,x2:x+14,y1:sy(t),y2:sy(t),stroke:MC[m],'stroke-width':3},g));
+        tip(mm(g,m,x,sy(v),m===top?17:13,{stroke:m===top?'#000':'#fff',sw:m===top?3:2}),`${MN[m]}: ${fmt(v,4)} ± ${fmt(sd,4)}`);
+        S('text',{x,y:sy(v+sd)-14,'text-anchor':'middle',class:'t24 b num',fill:'#000',stroke:'#fff','stroke-width':6,'paint-order':'stroke',text:fmt(v,3)},g); });
+      ax.top(); this.p.push(g); });
+    this.n=fo(svg,0,742,1752,100,'<div class="say say-c" style="font-size:30px">winners: <em>GraphGPS</em> on FRANKENSTEIN and PROTEINS · <em>GIN⁺</em> on UPFD — margins of 0.1 to 1.7 points, mostly inside one standard deviation</div>'); },
+  step(n){ this.p.forEach((g,i)=>vis(g,n>=i+1)); vis(this.n,n>=3); } };
+
+H['r-table']={ init(s){ const b=s.querySelector('.body'); let h='<table class="res"><thead><tr><th>Dataset</th><th>Model</th><th>Test accuracy</th><th>Macro-F1</th><th>ROC-AUC</th><th>Plain → tuned</th><th>Params</th><th>Runtime</th></tr></thead><tbody>';
+    DK.forEach(k=>{ const top=MK.reduce((a,m)=>R[k][m].t[0]>R[k][a].t[0]?m:a,'gcn');
+      MK.forEach((m,i)=>{ const r=R[k][m]; h+=`<tr class="${m===top?'best':''} ${i===2?'end':''}">`+(i===0?`<td class="ds" rowspan="3" style="color:${D[k].col}">${D[k].short}</td>`:'')+
+        `<td class="m" style="${m===top?'':'color:'+MC[m]+';font-weight:700'}">${MN[m]}${m===top?' ★':''}</td><td><b>${fmt(r.t[0],3)}</b> ± ${fmt(r.t[1],3)}</td><td>${fmt(r.t[2],3)}</td><td>${fmt(r.t[3],3)}</td>`+
+        `<td style="color:${r.t[0]>=r.p[0]?C.green:C.red}">${pts(r.t[0]-r.p[0])} pts</td><td>${(r.par/1000).toFixed(1)}k</td><td>${r.min} min</td></tr>`; }); });
+    h+='</tbody></table>'; E('div',{html:h,class:'rise','data-step':'1'},b);
+    E('div',{class:'abs',style:'left:0;right:0;bottom:-6px;font-size:26px;color:#4A5650;text-align:center',html:'★ best per dataset · GraphGPS is the smallest or second-smallest model but the slowest to run'},b); } };
+
+/* ===================== PER-DATASET SECTIONS ===================== */
+const ROLEDEF={
+ U:['news-aware readout',(g,cx)=>{ const gr=gUPFD(g,cx,320,1.05); gr.N[0].setAttribute('stroke',C.orange); gr.N[0].setAttribute('stroke-width',7); },
+    [['root',C.red],['mean users',C.blue],['max users','#174070']],'the news node is kept separate from the users who spread it'],
+ P:['SSE-type-aware readout',(g,cx)=>gProt(g,cx,320,1.25),[['mean helix',C.red],['mean sheet',C.blue],['mean turn',C.gold]],'proteins are compared type by type: how do the helices, sheets and turns look?'],
+ F:['degree-aware readout',(g,cx)=>{ const gr=gMol(g,cx,320,.95); const deg=MOL.P.map((_,i)=>MOL.E.filter(e=>e[0]===i||e[1]===i).length); const col=d=>d<=1?C.orange:d===2?C.blue:C.green;
+      gr.N.forEach((n,i)=>{ const r=n.querySelector('rect'); r.setAttribute('stroke',col(deg[i])); r.setAttribute('stroke-width',6); }); },
+    [['ends ≤1',C.orange],['chain =2',C.blue],['branch ≥3',C.green]],'atoms have no type label, so we group them by bond count: chain ends, chains and rings, branch points'] };
+function rolePanel(g,k,x0){ const [title,draw,slots,note]=ROLEDEF[k]; S('rect',{x:x0,y:0,width:556,height:830,rx:24,fill:C.panel},g);
+  S('text',{x:x0+278,y:52,'text-anchor':'middle',class:'t30 b',fill:D[k].col,text:'our own readout'},g); S('text',{x:x0+278,y:92,'text-anchor':'middle',class:'t26 b ink',text:title},g);
+  draw(g,x0+278); slots.forEach(([t,c],j)=>{ const x=x0+40+j*165; S('rect',{x,y:560,width:150,height:70,rx:10,fill:c},g); S('text',{x:x+75,y:604,'text-anchor':'middle',class:'t24 b',fill:'#fff',text:t},g); if(j<slots.length-1) S('text',{x:x+157,y:606,'text-anchor':'middle',class:'t30 b ink2',text:'‖'},g); });
+  fo(g,x0+20,660,516,150,`<div style="font-size:24px;line-height:1.4;color:#4A5650;text-align:center">${note}<br><span style="font-size:21px;color:#89938D">each group averaged into its own slot · empty group = zeros</span></div>`); }
+function modelLegend(g,x,y){ MK.forEach((m,i)=>{ S('circle',{cx:x+i*210,cy:y,r:12,fill:MC[m]},g); S('text',{x:x+22+i*210,y:y+9,class:'t24 ink',text:MN[m]},g); }); }
+
+function readHook(k){ return { steps:1,
+  init(s){ const svg=svgOf(s); rolePanel(S('g',{},svg),k,0); const g=this.b=S('g',{class:'fade'},svg);
+    const names=['mean','max','sum',ROLE[k],'SAGPool','DiffPool','MinCutPool'];
+    const dm=niceDom(MK.flatMap(m=>ROV[k][m].map(v=>v[0])),.004,6); const ax0=830, Y0=80, Hh=600, rowY=j=>Y0+(j+.5)*Hh/7;
+    mplLegend(g,ax0,8,[...MK.map(legM),['picked by the search',(gg,x,y)=>S('circle',{cx:x,cy:y,r:14,fill:'none',stroke:'#000','stroke-width':3},gg)]],{ncol:4,cw:196,w:860});
+    const ax=mplAx(g,{x:ax0,y:Y0,w:860,h:Hh,xd:[dm.lo,dm.hi],xt:dm.tk,xfmt:t=>fmt(t,dm.dec),grid:'x',
+      ycat:names.map((n,j)=>[rowY(j),n,j===3?D[k].col:null,j===3?'t26 b':'t26']),xlabel:'validation accuracy (best search configuration using this readout)'});
+    ROK.forEach((r,j)=>MK.forEach((m,i)=>{ const [v,n]=ROV[k][m][j], X=ax.sx(v), yy=rowY(j)+(i-1)*19;
+      tip(mm(g,m,X,yy,11),`${MN[m]} · ${names[j]}: best validation ${fmt(v,4)} (${n} configuration${n>1?'s':''} used it)`);
+      if(ROPICK[k][m]===r) S('circle',{cx:X,cy:yy,r:21,fill:'none',stroke:'#000','stroke-width':3},g); }));
+    ax.top();
+    const note={U:'every readout is within 1.8 points on validation · the search picked <b>SAGPool</b>, <b>max</b> and <b>sum</b>',
+      P:'plain readouts win on validation: <b>sum</b> for GCN⁺, <b>mean</b> for GIN⁺ and GraphGPS · our SSE-type readout never comes first',
+      F:'<b>degree-aware</b> has the best validation accuracy for all three models, so the search picked it every time'}[k];
+    fo(g,600,768,1152,72,`<div style="font-size:27px;color:#17201B;text-align:center">${note}</div>`); },
+  step(n){ vis(this.b,n>=1); } }; }
+
+function searchHook(k){ return { steps:1,
+  init(s){ const svg=svgOf(s); const g=S('g',{},svg); const dom={U:[.95,.98],P:[.73,.84],F:[.69,.765]}[k]; const lo=dom[0],hi=dom[1];
+    const rowY=i=>85+i*110;
+    const ax=mplAx(g,{x:250,y:20,w:1200,h:360,xd:[lo,hi],xt:ticks(lo,hi,8),xfmt:t=>fmt(t,hi-lo<.05?3:2),grid:'x',
+      ycat:MK.map((m,i)=>[rowY(i),MN[m],MC[m],'t28 b']),xlabel:'mean validation accuracy over 3 seeds · one marker = one of the 30 configurations (hover for settings)'});
+    MK.forEach((m,i)=>{ const y=rowY(i), tr=SEARCH[k][m]; const r=seeded(i+'UPF'.indexOf(k)*7); let clipped=0; const best=Math.max(...tr.map(t=>t[7]));
+      tr.forEach(t=>{ const v=t[7]; const yy=y+(r()-.5)*56; if(v<lo){ clipped++; return; } const isB=v===best;
+        tip(mm(g,m,ax.sx(v),yy,isB?15:10,{opacity:isB?1:.62,stroke:isB?'#000':'#fff',sw:isB?3:1.5}),
+        `val ${fmt(v,4)} · hidden ${t[0]}, ${t[1]} layers, dropout ${t[2]}, ${t[3]}, lr ${t[4]}, wd ${t[5]}${t[6]?', heads '+t[6]:''}`); });
+      S('text',{x:ax.sx(best),y:y-38,'text-anchor':'middle',class:'t22 b',fill:'#000',text:`best ${fmt(best,3)}`},g);
+      if(clipped) S('text',{x:262,y:y-34,class:'t22',fill:'#555',text:`◂ ${clipped} below ${fmt(lo,2)}`},g);
+      S('text',{x:1470,y:y+9,class:'t24 ink2',text:`spread ${fmt((best-Math.min(...tr.map(t=>t[7])))*100,1)} pts`},g); });
+    ax.top();
+    const t=this.t=S('g',{class:'fade'},svg); const cols=['winning configuration','hidden','layers','dropout','readout','lr','wd','heads','params','best val.'];
+    const xs=[0,300,420,540,670,890,1010,1130,1250,1430]; cols.forEach((c,i)=>S('text',{x:xs[i],y:530,class:'t24 b ink2',text:c},t)); S('line',{x1:0,x2:1752,y1:548,y2:548,stroke:C.line,'stroke-width':3},t);
+    MK.forEach((m,i)=>{ const r=R[k][m], c=r.cfg, y=600+i*58; const vals=[MN[m],c[0],c[1],c[2],c[3]==='role'?ROLE[k]:c[3],c[4],c[5],c[6]||'–',(r.par/1000).toFixed(1)+'k',fmt(r.val,3)];
+      vals.forEach((v,j)=>S('text',{x:xs[j],y,class:j?'t28 ink num':'t28 b',fill:j?C.ink:MC[m],text:v},t)); });
+    const note={U:'very different winners: a 1-layer, 12.8k-parameter GIN⁺ next to a 4-layer, 400k-parameter GCN⁺',P:'all three chose learning rate 1e-2 · GraphGPS won with the smallest model (33.9k parameters)',F:'all three chose the degree-aware readout and 3 layers'}[k];
+    fo(t,0,770,1752,70,`<div style="font-size:27px;color:#16803C;font-weight:700;text-align:center">${note}</div>`); },
+  step(n){ vis(this.t,n>=1); } }; }
+
+function ablHook(k){ return { steps:3,
+  init(s){ const svg=svgOf(s); this.p=[]; const rowY=j=>140+j*72, HURT='#B2182B', HELP='#2166AC';
+    MK.forEach((m,mi)=>{ const g=S('g',{class:'fade'},svg), px=250+mi*500, a=ABL[k][m], full=a[0];
+      const vals=a.filter(v=>v!=null); const lo=Math.floor((Math.min(...vals)-.01)*50)/50, hi=Math.ceil((Math.max(...vals)+.01)*50)/50;
+      const ax=mplAx(g,{x:px+25,y:110,w:350,h:600,xd:[lo,hi],xt:ticks(lo,hi,4),xfmt:t=>fmt(t,2),grid:'x',
+        ycat:ABK.map(([key,lab],j)=>[rowY(j),mi===0?lab:'',null,'t26 b']),title:MN[m],tcol:MC[m],tcls:'t30 b',tlo:66});
+      S('text',{x:px+430,y:44,'text-anchor':'middle',class:'t22 b ink2',text:'Δ pts'},g);
+      S('line',{x1:ax.sx(full),x2:ax.sx(full),y1:110,y2:710,stroke:'#000','stroke-width':2,'stroke-dasharray':'9 6'},g);
+      S('text',{x:ax.sx(full),y:98,'text-anchor':'middle',class:'t22 b',fill:'#000',text:`full ${fmt(full,3)}`},g);
+      ABK.forEach(([key,lab,i],j)=>{ const y=rowY(j), v=a[i];
+        if(v==null){ S('text',{x:px+200,y:y+8,'text-anchor':'middle',class:'t22',fill:'#888',stroke:'#fff','stroke-width':10,'paint-order':'stroke',text:(key==='attn'||key==='local')?'GraphGPS only':'tuned dropout = 0'},g); return; }
+        const d=v-full, col=d<-.0005?HURT:d>.0005?HELP:'#555'; S('line',{x1:ax.sx(full),x2:ax.sx(v),y1:y,y2:y,stroke:col,'stroke-width':5,opacity:.55},g);
+        tip(S('circle',{cx:ax.sx(v),cy:y,r:12,fill:col,stroke:'#fff','stroke-width':2},g),`${MN[m]} · ${lab}: ${fmt(v,4)}`);
+        S('text',{x:px+430,y:y+9,'text-anchor':'middle',class:'t26 b num',fill:col,text:pts(d)},g); });
+      ax.top(); this.p.push(g); });
+    const note={U:'single tricks barely matter (≈1 pt) · but <b>all off</b> costs ~20 pts for GCN⁺ and GraphGPS · GraphGPS collapses without <b>BatchNorm</b> (−41.9)',
+      P:'most changes are inside PROTEINS noise (~2 pts) · BatchNorm and the FFN even hurt GIN⁺ · GraphGPS needs <b>both branches</b> (−3.4 / −3.7)',
+      F:'<b>positional encoding</b> (−3 to −6) and <b>residuals</b> (−2 to −2.5) help all three · GraphGPS needs BatchNorm (−8.4) and its local branch (−6.8)'}[k];
+    this.n=fo(svg,0,772,1752,72,`<div style="font-size:26px;color:#17201B;text-align:center">${note}</div>`); },
+  step(n){ this.p.forEach((g,i)=>vis(g,n>=i+1)); vis(this.n,n>=3); } }; }
+
+function inputHook(k){ return { steps:1,
+  init(s){ const svg=svgOf(s); const g=S('g',{},svg); const rowY=j=>70+(j+.5)*140;
+    mplLegend(g,340,6,MK.map(legM),{ncol:3,cw:190});
+    const ax=mplAx(g,{x:340,y:70,w:1300,h:560,xd:[.5,1.06],xt:[.5,.6,.7,.8,.9,1],xfmt:t=>fmt(t,1),grid:'x',ycat:[0,1,2,3].map(j=>[rowY(j),'']),xlabel:'test accuracy (tuned model, 5 seeds)'});
+    const labs=['tuned model','no edges (A = I)','constant node features',D[k].third]; const sub=['all inputs','node features only, no structure','structure only, no features',
+      {U:'only the news (root) node',P:'SSE type, length removed',F:'images permuted inside each molecule'}[k]];
+    labs.forEach((l,j)=>{ const y=rowY(j); S('text',{x:322,y:y+2,'text-anchor':'end',class:'t28 b ink',text:l},g); S('text',{x:322,y:y+34,'text-anchor':'end',class:'t22 mut',text:sub[j]},g);
+      MK.forEach((m,mi)=>{ const v=INP[k][m][j], yy=y+(mi-1)*20; tip(mm(g,m,ax.sx(v),yy,13),`${MN[m]} · ${l}: ${fmt(v,4)}`); });
+      const vs=MK.map(m=>INP[k][m][j]); S('text',{x:ax.sx(Math.max(...vs))+30,y:y+9,class:'t24 b num',fill:'#333',text:`${fmt(Math.min(...vs),3)}–${fmt(Math.max(...vs),3)}`},g); });
+    ax.top();
+    const note={U:'removing every edge slightly <b>helps</b> all three models: on UPFD the graph is almost decoration; the user features carry the signal',
+      P:'SSE type alone is as good as the full input: what kinds of structure elements a protein has matters most',
+      F:'without bonds all three fall to ~0.56, near the majority rate: on FRANKENSTEIN <b>the structure is the signal</b>'}[k];
+    this.n=fo(svg,0,742,1752,90,`<div style="font-size:28px;color:#17201B;text-align:center">${note}</div>`); },
+  step(n){ vis(this.n,n>=1); } }; }
+
+function resHook(k){ return { steps:1,
+  init(s){ const svg=svgOf(s); const g=S('g',{},svg); const rowY=mi=>70+(mi+.5)*90;
+    const ax=mplAx(g,{x:330,y:70,w:1300,h:270,xd:[.5,1.06],xt:[.5,.6,.7,.8,.9,1],xfmt:t=>fmt(t,1),grid:'x',ycat:MK.map((m,mi)=>[rowY(mi),MN[m],MC[m],'t28 b']),xlabel:'test accuracy',xlo:66}); const sx=ax.sx;
+    mplLegend(g,1630-480,386,[['plain (no tricks)',(gg,x,y)=>S('circle',{cx:x,cy:y,r:11,fill:'#fff',stroke:'#555','stroke-width':4},gg)],['tuned (all tricks)',(gg,x,y)=>S('circle',{cx:x,cy:y,r:12,fill:'#555'},gg)]],{ncol:2,cw:230});
+    const best=D[k].base.reduce((a,b)=>b[1]>a[1]?b:a); [[D[k].base[0],'#7F7F7F'],[best,'#9467BD']].forEach(([b,c],j)=>{ S('line',{x1:sx(b[1]),x2:sx(b[1]),y1:b===best&&best!==D[k].base[0]&&sx(best)-sx(D[k].base[0][1])<330?40:68,y2:340,stroke:c,'stroke-width':2.5,'stroke-dasharray':'9 6'},g);
+      const X=sx(b[1]), rt=!j||X<1350, up=j&&rt&&X-sx(D[k].base[0][1])<330; S('text',{x:X+(rt?6:-6),y:up?32:60,'text-anchor':rt?'start':'end',class:'t22 b',fill:c,stroke:'#fff','stroke-width':8,'paint-order':'stroke',text:`${b[0]} ${fmt(b[1],3)}`},g); });
+    MK.forEach((m,mi)=>{ const y=rowY(mi), r=R[k][m]; const a=r.p[0], b=r.t[0];
+      S('line',{x1:sx(a),x2:sx(b),y1:y,y2:y,stroke:MC[m],'stroke-width':4,opacity:.6},g);
+      tip(mm(g,m,sx(a),y,13,{fill:'#fff',stroke:MC[m],sw:4}),`plain: ${fmt(a,3)} ± ${fmt(r.p[1],3)}`); tip(mm(g,m,sx(b),y,15,{stroke:'#fff',sw:2}),`tuned: ${fmt(b,3)} ± ${fmt(r.t[1],3)}`);
+      S('text',{x:Math.max(sx(a),sx(b))+26,y:y+9,class:'t26 b num',fill:b>=a?C.green:C.red,text:pts(b-a)},g); });
+    ax.top();
+    const t=this.t=S('g',{class:'fade'},svg); const cols=['model','test accuracy','macro-F1','ROC-AUC','params','runtime']; const xs=[0,300,620,820,1020,1220];
+    cols.forEach((c,i)=>S('text',{x:xs[i],y:486,class:'t24 b ink2',text:c},t)); S('line',{x1:0,x2:1752,y1:504,y2:504,stroke:C.line,'stroke-width':3},t);
+    const top=MK.reduce((a,m)=>R[k][m].t[0]>R[k][a].t[0]?m:a,'gcn');
+    MK.forEach((m,i)=>{ const r=R[k][m], y=552+i*62; if(m===top) S('rect',{x:-10,y:y-40,width:1500,height:58,rx:8,fill:C.lgreen},t);
+      [MN[m]+(m===top?' ★':''),`${fmt(r.t[0],3)} ± ${fmt(r.t[1],3)}`,fmt(r.t[2],3),fmt(r.t[3],3),(r.par/1000).toFixed(1)+'k',r.min+' min'].forEach((v,j)=>S('text',{x:xs[j],y,class:(j<2?'t30 b':'t28')+' num',fill:j===0?MC[m]:C.ink,text:v},t)); });
+    const note={U:'all three ≈ 0.97 · <b>GIN⁺</b> best by 0.1 pt, with 12.8k parameters, the cheapest model',P:'<b>GraphGPS</b> best (0.778), 1.7 pts above GIN⁺ · the only model clearly above bag-of-nodes',F:'<b>GraphGPS</b> best (0.733), 0.3 pts above GCN⁺ · plain GCN and GPS never left the majority rate'}[k];
+    fo(t,0,744,1752,90,`<div style="font-size:28px;color:#17201B;text-align:center">${note}<br><span style="font-size:22px;color:#89938D">mean ± std over 10 fresh seeds (100–109)</span></div>`); },
+  step(n){ vis(this.t,n>=1); } }; }
+
+const CLS={U:['real','fake'],P:['enzyme','non-enzyme'],F:['non-mutagen','mutagen']};
+function cmHook(k){ return { steps:1,
+  init(s){ const svg=svgOf(s); const cls=CLS[k]; const g=S('g',{},svg);
+    // ---- ROC (left) ----
+    const ax=mplAx(g,{x:120,y:56,w:580,h:580,xd:[0,1],yd:[0,1],xt:[0,.2,.4,.6,.8,1],yt:[0,.2,.4,.6,.8,1],xfmt:t=>fmt(t,1),yfmt:t=>fmt(t,1),grid:'xy',
+      xlabel:'false positive rate',ylabel:'true positive rate',ylo:78,title:`ROC curve · positive class = ${cls[1]}`,tcls:'t26 b'});
+    S('line',{x1:ax.sx(0),y1:ax.sy(0),x2:ax.sx(1),y2:ax.sy(1),stroke:'#7F7F7F','stroke-width':2,'stroke-dasharray':'9 6'},g);
+    MK.forEach(m=>{ const c=CMR[k][m]; const up=ROCX.map((x,i)=>[ax.sx(x),ax.sy(Math.min(1,c.tpr[i]+c.sd[i]))]), dn=ROCX.map((x,i)=>[ax.sx(x),ax.sy(Math.max(0,c.tpr[i]-c.sd[i]))]).reverse();
+      S('path',{d:'M'+up.concat(dn).map(p=>p.map(v=>v.toFixed(1)).join(' ')).join(' L')+'Z',fill:MC[m],opacity:.14},g); });
+    MK.forEach(m=>{ const c=CMR[k][m]; const P=[[ax.sx(0),ax.sy(0)]].concat(ROCX.map((x,i)=>[ax.sx(x),ax.sy(c.tpr[i])]));
+      tip(S('path',{d:'M'+P.map(p=>p.map(v=>v.toFixed(1)).join(' ')).join(' L'),fill:'none',stroke:MC[m],'stroke-width':3.5,'stroke-linejoin':'round'},g),`${MN[m]}: AUC ${fmt(c.auc[0],3)} ± ${fmt(c.auc[1],3)}`); });
+    ax.top();
+    const line=(col,dash)=>(gg,x,y)=>S('line',{x1:x-18,x2:x+18,y1:y,y2:y,stroke:col,'stroke-width':4,'stroke-dasharray':dash||'none'},gg);
+    mplLegend(g,288,636-4*40-14-14,[...MK.map(m=>[`${MN[m]}  AUC ${fmt(CMR[k][m].auc[0],3)} ± ${fmt(CMR[k][m].auc[1],3)}`,line(MC[m])]),['chance',line('#7F7F7F','7 5')]],{ncol:1,cw:396,w:400});
+    // ---- confusion matrices (right) ----
+    const cs=118, gx=22, X0=990, Y0=150;
+    S('text',{x:X0+(3*2*cs+2*gx)/2,y:40,'text-anchor':'middle',class:'t26 b',fill:'#000',text:'confusion matrices · test set · threshold 0.5'},g);
+    S('text',{x:0,y:0,transform:`translate(${X0-168},${Y0+cs}) rotate(-90)`,'text-anchor':'middle',class:'t24',fill:'#000',text:'true label'},g);
+    MK.forEach((m,mi)=>{ const x0=X0+mi*(2*cs+gx), M=CMR[k][m].cm;
+      S('text',{x:x0+cs,y:Y0-18,'text-anchor':'middle',class:'t28 b',fill:MC[m],text:MN[m]},g);
+      [0,1].forEach(i=>{ const tot=M[i][0]+M[i][1]; [0,1].forEach(j=>{ const f=M[i][j]/tot, x=x0+j*cs, y=Y0+i*cs;
+        tip(S('rect',{x,y,width:cs,height:cs,fill:blues(f)},g),`${MN[m]} · true ${cls[i]}, predicted ${cls[j]}: ${(f*100).toFixed(1)}% of true ${cls[i]} (mean count ${M[i][j].toFixed(1)})`);
+        const tc=f>.55?'#fff':'#08306b'; S('text',{x:x+cs/2,y:y+cs/2+4,'text-anchor':'middle',class:'t28 b num',fill:tc,text:(f*100).toFixed(1)+'%'},g);
+        S('text',{x:x+cs/2,y:y+cs/2+34,'text-anchor':'middle',class:'t20 num',fill:tc,text:`n ≈ ${Math.round(M[i][j]).toLocaleString('en-US')}`},g); }); });
+      S('rect',{x:x0,y:Y0,width:2*cs,height:2*cs,fill:'none',stroke:MPL.spine,'stroke-width':2},g);
+      [0,1].forEach(j=>{ S('line',{x1:x0+j*cs+cs/2,x2:x0+j*cs+cs/2,y1:Y0+2*cs,y2:Y0+2*cs+8,stroke:MPL.spine,'stroke-width':1.8},g); S('text',{x:x0+j*cs+cs/2,y:Y0+2*cs+32,'text-anchor':'middle',class:'t20',fill:'#000',text:cls[j]},g); });
+      if(mi===0) [0,1].forEach(i=>{ S('line',{x1:x0-8,x2:x0,y1:Y0+i*cs+cs/2,y2:Y0+i*cs+cs/2,stroke:MPL.spine,'stroke-width':1.8},g); S('text',{x:x0-14,y:Y0+i*cs+cs/2+8,'text-anchor':'end',class:'t22',fill:'#000',text:cls[i]},g); });
+      S('text',{x:x0+cs,y:Y0+2*cs+64,'text-anchor':'middle',class:'t22',fill:'#000',text:'predicted label'},g); });
+    // colorbar
+    const gid='cmg-'+k, defs=S('defs',{},g), lg=S('linearGradient',{id:gid,x1:0,x2:1,y1:0,y2:0},defs); BLUES.forEach((c,i)=>S('stop',{offset:(i/(BLUES.length-1)*100)+'%','stop-color':c},lg));
+    const cbx=X0, cbw=3*2*cs+2*gx, cby=Y0+2*cs+98; S('rect',{x:cbx,y:cby,width:cbw,height:22,fill:`url(#${gid})`,stroke:MPL.spine,'stroke-width':1.5},g);
+    [0,25,50,75,100].forEach(t=>{ const x=cbx+cbw*t/100; S('line',{x1:x,x2:x,y1:cby+22,y2:cby+30,stroke:MPL.spine,'stroke-width':1.5},g); S('text',{x,y:cby+52,'text-anchor':t===0?'start':t===100?'end':'middle',class:'t20 num',fill:'#000',text:t+'%'},g); });
+    S('text',{x:cbx+cbw/2,y:cby+82,'text-anchor':'middle',class:'t22',fill:'#000',text:'share of the true class (row-normalised, mean over 10 seeds)'},g);
+    const note={U:'errors are balanced: about 3% of each class is misclassified · GIN⁺ raises the fewest false alarms (2.1%) but misses the most fakes (3.6%) · every AUC ≥ 0.985',
+      P:'all three lean towards <b>enzyme</b>, the majority class: 84–87% of enzymes but only 59–68% of non-enzymes are recognised · GraphGPS finds the most non-enzymes',
+      F:'all three lean towards <b>mutagen</b>, the majority class: 77–80% of mutagens but only 64–68% of non-mutagens are recognised · AUC 0.79–0.80'}[k];
+    this.n=fo(svg,830,610,922,150,`<div style="font-size:26px;line-height:1.4;color:#17201B;text-align:center">${note}</div>`); },
+  step(n){ vis(this.n,n>=1); } }; }
+DK.forEach(k=>{ H[k+'-read']=readHook(k); H[k+'-search']=searchHook(k); H[k+'-abl']=ablHook(k); H[k+'-input']=inputHook(k); H[k+'-res']=resHook(k); H[k+'-cm']=cmHook(k); });
+
+
+H['end']={ init(s){ const svg=svgOf(s); const xs=[180,480,780]; gMol(svg,xs[0],260,.6); gProt(svg,xs[1],260,.65); gUPFD(svg,xs[2],260,.6);
+    arrowR(svg,920,1020,260,C.ink2,5); MK.forEach((m,i)=>{ S('rect',{x:1050,y:170+i*64,width:240,height:52,rx:26,fill:MC[m]},svg); S('text',{x:1170,y:205+i*64,'text-anchor':'middle',class:'t26 b',fill:'#fff',text:MN[m]},svg); });
+    arrowR(svg,1310,1410,260,C.ink2,5); S('rect',{x:1430,y:210,width:300,height:100,rx:20,fill:C.green},svg); S('text',{x:1580,y:272,'text-anchor':'middle',class:'t30 b',fill:'#fff',text:'one label / graph'},svg);
+    fo(svg,0,470,1752,200,'<div class="say say-c">shared pipeline → FRANKENSTEIN → PROTEINS → UPFD → comparison<br><span style="font-size:28px;color:#4A5650">every number in this deck comes from the nine notebooks’ results files (Results/*_results.json)</span></div>'); } };
+
+boot();
+</script>
+</body></html>

@@ -4,7 +4,7 @@ This is our course project for Graph Neural Networks (Semester 7). We compare th
 
 **Team:** Gourav Anirudh (IMT2023005), SVN Sathvik (IMT2023001), Arnav Oruganty (IMT2023078)
 
-The full report is in [`report/main.pdf`](report/main.pdf). Its LaTeX source is `report/main.tex`.
+
 
 ## Results
 
