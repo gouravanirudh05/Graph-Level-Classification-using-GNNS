@@ -5,7 +5,8 @@ __pycache__/
 
 # C extensions
 *.so
-
+report/ 
+*.html 
 # Distribution / packaging
 .Python
 build/
